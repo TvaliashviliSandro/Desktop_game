@@ -50,6 +50,7 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 4. Zip exe + dlls + a short HOW_TO_PLAY.txt; create release `hushward-v0.1` (prerelease, target branch hushward)
    via `gh api repos/TvaliashviliSandro/desktop_game/releases` and upload the zip as an asset.
 5. Note the release link at the top of the status log.
+6. Also cross-compile Terrain3D for Windows (use_mingw=yes, target=template_release) once it is used in-game.
 
 ## Milestones
 - [ ] M0 Engine: Godot 4.7.2 + godot_voxel built from source; headless + screenshot pipeline (Xvfb + lavapipe) verified
@@ -74,6 +75,9 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 - 22:50: dramatic cubed-ridge terrain + brighter moon done (shots/v2.png).
 - 22:50 check-in: M4 boulders done (Jolt rigid bodies, loosen when undercut, crush pilgrims, baked into navmesh). Verified with --test-boulder.
 - 23:05: M6 Effekseer built by subagent (Linux .so, MIT/CC0 sample effects); wired into beacon lighting, carving and lost pilgrims (scripts/fx.gd). shots/v3_beacon.png.
+- 23:20: Terrain3D built by subagent (Linux debug+release .so, 17 MB addon), renders on lavapipe after a
+  shader clamp patch (tools/terrain3d_lavapipe_clamp.patch; apply before rebuilding). API notes in
+  tools/terrain3d_notes.md. NOT yet used in game: next step is a far-mountain ring + grass/trees beyond the voxel area.
 - Next: Material Maker rock textures,
   patch voxel mesher to give navmesh raw arrays (avoid GPU readback), boulders (M4), balance.
 

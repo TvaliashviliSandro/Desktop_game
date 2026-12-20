@@ -1,0 +1,85 @@
+diff --git a/src/shaders/backgrounds.glsl b/src/shaders/backgrounds.glsl
+index 2e3871f..62b44f8 100644
+--- a/src/shaders/backgrounds.glsl
++++ b/src/shaders/backgrounds.glsl
+@@ -23,7 +23,7 @@ uniform float region_blend : hint_range(.001, 1., 0.001) = 0.25;
+ float check_region(const vec2 uv2) {
+ 	ivec2 pos = ivec2(floor(uv2)) + (_region_map_size / 2);
+     int bounds = int(uint(pos.x | pos.y) < uint(_region_map_size));
+-    int raw_index = _region_map[pos.y * _region_map_size + pos.x] - 1;
++    int raw_index = _region_map[clamp(pos.y * _region_map_size + pos.x, 0, _region_map_size * _region_map_size - 1)] * bounds - 1;
+     int is_valid = bounds * int(raw_index >= 0) * int(raw_index < MAX_REGIONS);
+ 	return float(is_valid);
+ }
+diff --git a/src/shaders/displacement_buffer.glsl b/src/shaders/displacement_buffer.glsl
+index 5f3e481..1bab9a7 100644
+--- a/src/shaders/displacement_buffer.glsl
++++ b/src/shaders/displacement_buffer.glsl
+@@ -99,7 +99,7 @@ ivec3 get_index_coord(const vec2 uv) {
+ 	vec2 r_uv = round(uv);
+ 	ivec2 pos = ivec2(floor(r_uv * _region_texel_size)) + (_region_map_size / 2);
+ 	int bounds = int(uint(pos.x | pos.y) < uint(_region_map_size));
+-	int layer_index = _region_map[pos.y * _region_map_size + pos.x] * bounds - 1;
++	int layer_index = _region_map[clamp(pos.y * _region_map_size + pos.x, 0, _region_map_size * _region_map_size - 1)] * bounds - 1;
+ 	return ivec3(ivec2(mod(r_uv, _region_size)), layer_index);
+ }
+ 
+@@ -109,8 +109,8 @@ ivec3 get_index_coord(const vec2 uv) {
+ vec3 get_index_uv(const vec2 uv2) {
+ 	ivec2 pos = ivec2(floor(uv2)) + (_region_map_size / 2);
+ 	int bounds = int(uint(pos.x | pos.y) < uint(_region_map_size));
+-	int layer_index = _region_map[ pos.y * _region_map_size + pos.x ] * bounds - 1;
+-	return vec3(uv2 - _region_locations[layer_index], float(layer_index));
++	int layer_index = _region_map[clamp(pos.y * _region_map_size + pos.x, 0, _region_map_size * _region_map_size - 1)] * bounds - 1;
++	return vec3(uv2 - _region_locations[max(layer_index, 0)], float(layer_index));
+ }
+ 
+ ////////////////////////
+@@ -139,7 +139,7 @@ void accumulate_material(const mat3 TNB, const float weight, const ivec3 index,
+ 	h *= control_scale;
+ 
+ 	// Index position for detiling.
+-	vec2 i_pos = fma(_region_locations[index.z], vec2(_region_size), vec2(index.xy));
++	vec2 i_pos = fma(_region_locations[max(index.z, 0)], vec2(_region_size), vec2(index.xy));
+ 	i_pos *= _vertex_spacing * control_scale;
+ 
+ 	// Projection
+diff --git a/src/shaders/main.glsl b/src/shaders/main.glsl
+index 65cc814..4b4faf8 100644
+--- a/src/shaders/main.glsl
++++ b/src/shaders/main.glsl
+@@ -130,7 +130,7 @@ ivec3 get_index_coord(const vec2 uv) {
+ 	vec2 r_uv = round(uv);
+ 	ivec2 pos = ivec2(floor(r_uv * _region_texel_size)) + (_region_map_size / 2);
+ 	int bounds = int(uint(pos.x | pos.y) < uint(_region_map_size));
+-	int map_val = _region_map[pos.y * _region_map_size + pos.x];
++	int map_val = _region_map[clamp(pos.y * _region_map_size + pos.x, 0, _region_map_size * _region_map_size - 1)] * bounds; // clamped: OOB uniform reads crash llvmpipe
+ 	int raw_index = map_val - 1;
+ 	// Real regions limited by max_regions
+ 	int is_region = bounds * int(raw_index >= 0) * int(raw_index < MAX_REGIONS);
+@@ -148,14 +148,14 @@ ivec3 get_index_coord(const vec2 uv) {
+ vec3 get_index_uv(const vec2 uv2) {
+ 	ivec2 pos = ivec2(floor(uv2)) + (_region_map_size / 2);
+ 	int bounds = int(uint(pos.x | pos.y) < uint(_region_map_size));
+-	int map_val = _region_map[pos.y * _region_map_size + pos.x];
++	int map_val = _region_map[clamp(pos.y * _region_map_size + pos.x, 0, _region_map_size * _region_map_size - 1)] * bounds; // clamped: OOB uniform reads crash llvmpipe
+ 	int raw_index = map_val - 1;
+ 	int is_region = bounds * int(raw_index >= 0) * int(raw_index < MAX_REGIONS);
+ 	int is_dummy = bounds * int(map_val < 0);
+ 	int layer_index = is_region * raw_index
+ 	               + is_dummy * (map_val - 1)
+ 	               - (1 - is_region - is_dummy);
+-	return vec3(uv2 - _region_locations[layer_index], float(layer_index));
++	return vec3(uv2 - _region_locations[max(layer_index, 0)], float(layer_index));
+ }
+ 
+ float interpolated_height(vec2 pos) {
+@@ -284,7 +284,7 @@ void accumulate_material(vec3 base_ddx, vec3 base_ddy, const mat3 TNB, const flo
+ 	h *= control_scale;
+ 
+ 	// Index position for detiling.
+-	vec2 i_pos = fma(_region_locations[index.z], vec2(_region_size), vec2(index.xy));
++	vec2 i_pos = fma(_region_locations[max(index.z, 0)], vec2(_region_size), vec2(index.xy));
+ 	i_pos *= _vertex_spacing * control_scale;
+ 
+ 	// Projection
