@@ -135,7 +135,7 @@ func _update_cursor(space: PhysicsDirectSpaceState3D) -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 	var hit := space.intersect_ray(q)
 	_hit = not hit.is_empty()
-	cursor.visible = _hit
+	cursor.visible = _hit and not game._args.has("shot")
 	if _hit:
 		_hit_pos = hit.position
 		_hit_normal = hit.normal

@@ -98,9 +98,9 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.8
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 1.25
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
 	env.glow_bloom = 0.08
@@ -125,7 +125,7 @@ func _build_environment() -> void:
 	# Cold, low moon: long shadows, blue light. Lanterns are the only warmth in the world.
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(0.62, 0.7, 0.95)
-	sun.light_energy = 0.75
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 220.0
 	sun.rotation = Vector3(deg_to_rad(-28), deg_to_rad(140), 0)
@@ -402,6 +402,9 @@ func _handle_test_capture() -> void:
 			spirit.yaw = float(c[0])
 			spirit.pitch = float(c[1])
 			spirit.distance = float(c[2])
+	if _frame == frames + 1:
+		spirit.cursor.visible = false
+		spirit.cursor.set_process(false)
 	if _frame == frames + 30:
 		if DisplayServer.get_name() != "headless":
 			var img := get_viewport().get_texture().get_image()

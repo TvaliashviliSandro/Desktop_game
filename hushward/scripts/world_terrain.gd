@@ -73,7 +73,8 @@ func _make_generator() -> VoxelGeneratorGraph:
 	var ex := f.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2(500, 200))
 	# Surface height: rising ramp northward + ridged spines (scaled by a slow mask so some areas
 	# are gentle high valleys and others are savage peaks) + detail. Crags carve the walls.
-	var expr := "y + z*%f - (a*a*58 + d*22 + 22)*(0.55 + d*0.45) - b*7 + c*5.5" % RISE_PER_METER
+	# r: ridge strength 0..1, cubed so valleys stay walkable and peaks turn savage.
+	var expr := "y + z*%f - clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*(80 + d*45) - d*20 - b*6 + c*6.5" % RISE_PER_METER
 	f.set_node_param_by_name(ex, "expression", expr)
 	f.set_expression_node_inputs(ex, PackedStringArray(["y", "z", "a", "b", "c", "d"]))
 	f.add_connection(iy, 0, ex, 0)

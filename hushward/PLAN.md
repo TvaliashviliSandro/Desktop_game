@@ -59,7 +59,8 @@ What makes it different from existing games:
 - M1/M2 core done: voxel mountains, tools, runtime navmesh baking, pilgrims walk 85 m and light beacon 1.
   Fixed: spawn on pinnacle, falling through unloaded collision, RVO jitter, path_height_offset.
 - In progress (subagents): Terrain3D GDExtension build, EffekseerForGodot4 build.
-- Next: dramatic terrain + lighting pass, hide cursor in shots, Material Maker rock textures,
+- 22:50: dramatic cubed-ridge terrain + brighter moon done (shots/v2.png).
+- Next: Material Maker rock textures,
   patch voxel mesher to give navmesh raw arrays (avoid GPU readback), boulders (M4), balance.
 
 ## How to resume (for the hourly check-in)
