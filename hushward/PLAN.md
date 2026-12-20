@@ -39,7 +39,7 @@ What makes it different from existing games:
 | guillaumeblanc/ozz-animation | Animation | Stretch goal: a small GDExtension wrapping ozz runtime sampling for pilgrim animation. Until then: procedural animation. |
 | turanszkjj/WickedEngine | Ray tracing / studio lighting | **Not combinable:** it is a complete separate engine, and a game can only run on one engine. Its lighting ideas are reproduced in Godot (SDFGI, volumetric fog, lantern lights). |
 
-## TOP PRIORITY (user asked, plays on Windows)
+## DONE: Windows build v0.1 (keep refreshing it after big changes)
 Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desktop_game:
 1. Windows template: `scons platform=windows target=template_release use_mingw=yes d3d12=no -j3` in
    /home/user/deps/godot (log /home/user/deps/build_win.log; mingw-w64 posix installed via apt).
@@ -65,6 +65,15 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 
 ## Status log
 (newest first; each hourly check-in appends here)
+
+**WINDOWS DOWNLOAD (v0.1):** https://github.com/TvaliashviliSandro/Desktop_game/blob/windows-build/Hushward-windows.zip
+(GitHub releases are not permitted for this session; builds go on the `windows-build` branch.
+To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, push.)
+Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
+`scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
+
+### 2026-12-20 23:40 UTC
+- Windows template (35 min), Effekseer + Terrain3D Windows DLLs cross-compiled; exported and published v0.1.
 
 ### 2026-12-20 22:35 UTC (session start)
 - M0 done: Godot 4.7.2 + godot_voxel built from source (29 min). Xvfb+lavapipe screenshots work (~3 fps);
