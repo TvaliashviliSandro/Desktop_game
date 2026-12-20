@@ -155,6 +155,7 @@ func _apply_tool() -> void:
 		Tool.CARVE:
 			# carve slightly into the surface so repeated clicks tunnel along the view
 			game.world.dig(_hit_pos - _hit_normal * radius * 0.35, radius)
+			Fx.burst(game, "ef_parts_hit01.efkefc", _hit_pos, 0.05 * radius)
 		Tool.RAISE:
 			game.world.raise(_hit_pos + _hit_normal * radius * 0.2, radius)
 		Tool.SMOOTH:

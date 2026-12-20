@@ -403,6 +403,7 @@ func _be_quieted() -> void:
 	_set_stuck(false)
 	marker.visible = false
 	lost.emit(self)
+	Fx.burst(get_parent(), "ef_holy01.efkefc", global_position + Vector3(0, 1.0, 0), 0.25)
 	var tw := create_tween()
 	tw.tween_property(lantern, "light_energy", 0.0, 1.5)
 	tw.parallel().tween_property(body_pivot, "scale", Vector3(1, 0.05, 1), 2.0)

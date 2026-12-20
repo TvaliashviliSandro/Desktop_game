@@ -149,6 +149,10 @@ func _process(delta: float) -> void:
 	_update_shader_params()
 	if _args.has("shot"):
 		_handle_test_capture()
+	if _args.has("test-light") and _world_ready and _frame == 20:
+		current_beacon.light()
+		spirit.following = false
+		spirit.focus = current_beacon.global_position
 	if _args.has("test-boulder") and _world_ready:
 		_test_boulder()
 	if _args.has("trace") and _frame % 30 == 0 and _world_ready:
@@ -446,4 +450,5 @@ func _test_boulder() -> void:
 		on_terrain_edited(_tb_start, 4.0)
 		print("TEST boulder at %s r=%.1f frozen=%s count=%d" % [_tb_start, r, _tb.freeze, get_tree().get_nodes_in_group("boulder").size()])
 	if _frame == 400 and is_instance_valid(_tb):
+		print("TEST fx available=%s" % Fx.available())
 		print("TEST boulder moved %.1f m, frozen=%s, now %s" % [_tb.global_position.distance_to(_tb_start), _tb.freeze, _tb.global_position])

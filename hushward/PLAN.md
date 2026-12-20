@@ -61,6 +61,7 @@ What makes it different from existing games:
 - In progress (subagents): Terrain3D GDExtension build, EffekseerForGodot4 build.
 - 22:50: dramatic cubed-ridge terrain + brighter moon done (shots/v2.png).
 - 22:50 check-in: M4 boulders done (Jolt rigid bodies, loosen when undercut, crush pilgrims, baked into navmesh). Verified with --test-boulder.
+- 23:05: M6 Effekseer built by subagent (Linux .so, MIT/CC0 sample effects); wired into beacon lighting, carving and lost pilgrims (scripts/fx.gd). shots/v3_beacon.png.
 - Next: Material Maker rock textures,
   patch voxel mesher to give navmesh raw arrays (avoid GPU readback), boulders (M4), balance.
 

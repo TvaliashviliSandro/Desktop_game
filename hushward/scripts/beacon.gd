@@ -132,6 +132,9 @@ func light() -> void:
 		return
 	is_lit = true
 	flame.visible = true
+	Fx.burst(get_parent(), "ef_holy01.efkefc", global_position + Vector3(0, 3.5, 0), 0.6)
+	if Fx.looping(self, "ef_fire01.efkefc", Vector3(0, fire_light.position.y - 0.6, 0), 0.35) != null:
+		flame.visible = false  # the Effekseer fire replaces the placeholder flame
 	embers.emitting = true
 	var tw := create_tween()
 	tw.tween_property(fire_light, "light_energy", 6.0, 1.2).set_trans(Tween.TRANS_EXPO)
