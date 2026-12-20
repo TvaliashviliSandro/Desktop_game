@@ -1,0 +1,412 @@
+extends Node3D
+## HUSHWARD — you are the mountain.
+## Orchestrates the world, pilgrims, beacons, the Hush, the Echo economy and the HUD.
+
+const START_PILGRIMS := 6
+const BEACON_SPACING := 85.0
+
+var rng := RandomNumberGenerator.new()
+var world: WorldTerrain
+var nav: NavBaker
+var hush: Hush
+var spirit: Spirit
+var hud: Hud
+var env: Environment
+var sun: DirectionalLight3D
+var viewer: VoxelViewer
+
+var pilgrims: Array[Pilgrim] = []
+var beacons: Array[Beacon] = []
+var current_beacon: Beacon
+var echo := 60.0
+var echo_max := 200.0
+var beacons_lit := 0
+var pilgrims_lost := 0
+var started := false
+var game_over := false
+var hush_level: float:
+	get: return hush.level if hush else -INF
+
+var _args := {}
+var _frame := 0
+var _spawn_point := Vector3.ZERO
+var _world_ready := false
+var _stray_t := 30.0
+var _sing_t := -1.0
+var _next_index := 0
+
+
+func _ready() -> void:
+	_parse_args()
+	rng.seed = int(_args.get("seed", "20261220"))
+	_build_environment()
+
+	world = WorldTerrain.new()
+	add_child(world)
+	world.build(rng.seed)
+
+	nav = NavBaker.new()
+	nav.world = world
+	add_child(nav)
+
+	hush = Hush.new()
+	add_child(hush)
+
+	spirit = Spirit.new()
+	spirit.game = self
+	add_child(spirit)
+	hush.follow = spirit.camera
+
+	viewer = VoxelViewer.new()
+	viewer.view_distance = 224
+	viewer.requires_collisions = true
+	spirit.add_child(viewer)
+
+	hud = Hud.new()
+	hud.game = self
+	add_child(hud)
+
+	# Find a flat starting meadow at the foot of the range.
+	_spawn_point = find_flat_site(Vector3.ZERO, 60.0, 40)
+	var sy := _spawn_point.y
+	spirit.focus = _spawn_point
+	hush.level = sy - 26.0
+	hush.rate = 0.0  # still until the journey begins
+	if _args.has("autoplay"):
+		Engine.time_scale = float(_args.get("autoplay", "1"))
+
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--"):
+			var kv := a.substr(2).split("=", true, 1)
+			_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.05, 0.07, 0.14)
+	sm.sky_horizon_color = Color(0.32, 0.33, 0.42)
+	sm.ground_bottom_color = Color(0.02, 0.02, 0.03)
+	sm.ground_horizon_color = Color(0.2, 0.2, 0.26)
+	sm.sun_angle_max = 8.0
+	sm.sky_energy_multiplier = 0.9
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.1
+	env.glow_enabled = true
+	env.glow_intensity = 0.9
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.2
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.3, 0.33, 0.43)
+	env.fog_density = 0.0035
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.4
+	env.volumetric_fog_enabled = not _args.has("lowfx")
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color(0.6, 0.65, 0.8)
+	env.volumetric_fog_length = 96.0
+	env.ssao_enabled = not _args.has("lowfx")
+	env.ssao_intensity = 1.6
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.85
+	env.adjustment_contrast = 1.08
+	we.environment = env
+	add_child(we)
+
+	# Cold, low moon: long shadows, blue light. Lanterns are the only warmth in the world.
+	sun = DirectionalLight3D.new()
+	sun.light_color = Color(0.62, 0.7, 0.95)
+	sun.light_energy = 0.75
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 220.0
+	sun.rotation = Vector3(deg_to_rad(-28), deg_to_rad(140), 0)
+	sun.light_volumetric_fog_energy = 0.6
+	add_child(sun)
+
+
+func _process(delta: float) -> void:
+	if _world_ready:
+		_frame += 1
+	if not _world_ready:
+		_try_start_world()
+	elif started and not game_over:
+		_update_game(delta)
+	_update_shader_params()
+	if _args.has("shot"):
+		_handle_test_capture()
+	if _args.has("trace") and _frame % 30 == 0 and _world_ready:
+		var parts := []
+		for p in pilgrims:
+			parts.append("%s:%s y=%.1f st=%d q=%.2f f=%.2f stuck=%s nav=%s" % [p.display_name, Pilgrim.State.keys()[p.state], p.global_position.y, int(p.stamina), p.quiet, p.fear, p.stuck, p.agent.is_navigation_finished()])
+		if pilgrims.size() > 0:
+			var q: Pilgrim = pilgrims[0]
+			var path := q.agent.get_current_navigation_path()
+			print("  P0 pos=%s path=%d next=%s fin=%s reach=%s vel=%s safe=%s final=%s" % [q.global_position, path.size(), q.agent.get_next_path_position(), q.agent.is_navigation_finished(), q.agent.is_target_reachable(), q.velocity, q._safe_velocity, q.agent.get_final_position()])
+		print("F%d hush=%.1f spawn=%s beacon=%s | %s" % [_frame, hush.level, _spawn_point, current_beacon.global_position if current_beacon else Vector3.ZERO, " ; ".join(parts)])
+
+
+func _try_start_world() -> void:
+	var box := AABB(_spawn_point - Vector3(40, 30, 40), Vector3(80, 60, 80))
+	if not world.terrain.is_area_meshed(box):
+		return
+	var space := get_world_3d().direct_space_state
+	# Collision streams in after visuals: wait until the whole spawn ring is solid.
+	for i in 9:
+		var a := TAU * i / 8.0
+		if is_nan(world.ground_hit(cos(a) * 6.0, sin(a) * 6.0, space)):
+			return
+	_world_ready = true
+	_spawn_point.y = world.surface_y(_spawn_point.x, _spawn_point.z, space)
+	_place_next_beacon(_spawn_point)
+	for i in START_PILGRIMS:
+		var a := TAU * i / START_PILGRIMS
+		var p := _spawn_point + Vector3(cos(a), 0, sin(a)) * 2.2
+		p.y = world.surface_y(p.x, p.z, space) + 0.3
+		_add_pilgrim(p)
+	nav.cover(PackedVector3Array([_spawn_point, current_beacon.global_position]))
+	_place_strays()
+	hud.show_title()
+	if _args.has("autostart"):
+		begin_journey()
+
+
+func begin_journey() -> void:
+	if started:
+		return
+	started = true
+	hush.rate = 0.055
+	hud.hide_title()
+	hud.message("They climb. You are the mountain: shape a way for them.", 5.0)
+	_send_pilgrims_to(current_beacon)
+
+
+func _add_pilgrim(pos: Vector3) -> Pilgrim:
+	var p := Pilgrim.new()
+	p.setup(self, rng, _next_index)
+	_next_index += 1
+	add_child(p)
+	p.global_position = pos
+	if _args.has("trace"):
+		print("SPAWN %s at %s" % [p.display_name, pos])
+	p.arrived.connect(_on_pilgrim_arrived)
+	p.lost.connect(_on_pilgrim_lost)
+	p.stuck_changed.connect(func(pl: Pilgrim, s: bool) -> void:
+		if s:
+			hud.message("%s can't find a way." % pl.display_name, 2.5))
+	pilgrims.append(p)
+	return p
+
+
+func _place_next_beacon(from: Vector3) -> void:
+	var space := get_world_3d().direct_space_state
+	var dir_angle := rng.randf_range(-0.55, 0.55)
+	var guess := from + Vector3(sin(dir_angle), 0, -cos(dir_angle)) * BEACON_SPACING
+	# choose a high spot near the guess: cairns stand on shoulders and summits
+	var best := guess
+	var best_y := -INF
+	for i in 14:
+		var c := guess + Vector3(rng.randf_range(-22, 22), 0, rng.randf_range(-22, 22))
+		var y := world.generated_height(c.x, c.z)
+		if y > best_y:
+			best_y = y
+			best = c
+	best.y = best_y
+	var b := Beacon.new()
+	b.index = beacons.size()
+	add_child(b)
+	b.global_position = best
+	beacons.append(b)
+	current_beacon = b
+
+
+## Flattest ground near `center` (using the generator, so it works before chunks load).
+func find_flat_site(center: Vector3, radius: float, samples: int, min_y := -INF) -> Vector3:
+	var best := Vector3(center.x, world.generated_height(center.x, center.z), center.z)
+	var best_score := INF
+	for i in samples:
+		var c := center + Vector3(rng.randf_range(-radius, radius), 0, rng.randf_range(-radius, radius))
+		var h := world.generated_height(c.x, c.z)
+		if h < min_y:
+			continue
+		var slope := 0.0
+		for o in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2), Vector2(3, 3), Vector2(-3, -3)]:
+			slope = maxf(slope, absf(world.generated_height(c.x + o.x, c.z + o.y) - h))
+		var score := slope + c.distance_to(center) * 0.02
+		if score < best_score:
+			best_score = score
+			best = Vector3(c.x, h, c.z)
+	return best
+
+
+func _send_pilgrims_to(b: Beacon) -> void:
+	for p in pilgrims:
+		if p.is_alive():
+			p.set_target(b.global_position)
+
+
+func _update_game(delta: float) -> void:
+	# Navmesh must always cover everyone and their goal.
+	var pts := PackedVector3Array()
+	for p in pilgrims:
+		if p.is_alive():
+			pts.append(p.global_position)
+	if current_beacon:
+		pts.append(current_beacon.global_position)
+	nav.cover(pts)
+
+	echo = minf(echo_max, echo + delta * 0.6)  # the mountain slowly gathers its will
+
+	# Strays: lone pilgrims waiting on the mountainside join when the group passes.
+	for s in get_tree().get_nodes_in_group("stray"):
+		var st := s as Pilgrim
+		for p in pilgrims:
+			if p != st and p.is_alive() and not p.is_in_group("stray") and p.global_position.distance_to(st.global_position) < 7.0:
+				st.remove_from_group("stray")
+				pilgrims.append(st)
+				st.set_target(current_beacon.global_position)
+				hud.message("%s joins the climb." % st.display_name, 3.0)
+				break
+
+	# After a beacon is lit and the singing is done, move on.
+	if _sing_t >= 0.0:
+		_sing_t -= delta
+		if _sing_t < 0.0:
+			_place_next_beacon(current_beacon.global_position)
+			_place_strays()
+			_send_pilgrims_to(current_beacon)
+			hud.message("A new beacon wakes, higher up.", 3.0)
+
+	if pilgrims_alive() == 0:
+		game_over = true
+		hush.rate = 0.4
+		hud.show_game_over()
+
+
+func _place_strays() -> void:
+	# one stray waits somewhere between the group and the next beacon
+	if current_beacon == null or rng.randf() > 0.7:
+		return
+	var a := pilgrim_centroid() if pilgrims_alive() > 0 else _spawn_point
+	var b := current_beacon.global_position
+	var p := a.lerp(b, rng.randf_range(0.35, 0.7))
+	p = find_flat_site(p, 16.0, 16, hush.level + 12.0) + Vector3(0, 0.5, 0)
+	var st := Pilgrim.new()
+	st.setup(self, rng, _next_index)
+	_next_index += 1
+	add_child(st)
+	st.global_position = p
+	st.add_to_group("stray")
+	st.arrived.connect(_on_pilgrim_arrived)
+	st.lost.connect(_on_pilgrim_lost)
+
+
+func _on_pilgrim_arrived(p: Pilgrim) -> void:
+	if p.is_in_group("stray") or current_beacon == null:
+		return
+	echo = minf(echo_max, echo + 12.0)
+	if not current_beacon.is_lit:
+		current_beacon.light()
+		beacons_lit += 1
+		echo = minf(echo_max, echo + 25.0)
+		hush.recede(5.0)
+		hush.rate += 0.012
+		hud.message("Beacon %d is lit. The Hush draws back." % beacons_lit, 4.0)
+		_sing_t = 9.0
+
+
+func _on_pilgrim_lost(p: Pilgrim) -> void:
+	pilgrims.erase(p)
+	if p.is_in_group("stray"):
+		return
+	pilgrims_lost += 1
+	hud.message("%s has gone quiet." % p.display_name, 4.0)
+
+
+func spend_echo(amount: float) -> bool:
+	if game_over or echo < amount:
+		return false
+	echo -= amount
+	return true
+
+
+func on_terrain_edited(center: Vector3, radius: float) -> void:
+	nav.notify_edit(center, radius)
+	if not started:
+		begin_journey()
+
+
+func pilgrims_alive() -> int:
+	var n := 0
+	for p in pilgrims:
+		if p.is_alive():
+			n += 1
+	return n
+
+
+func pilgrim_centroid() -> Vector3:
+	var c := Vector3.ZERO
+	var n := 0
+	for p in pilgrims:
+		if p.is_alive():
+			c += p.global_position
+			n += 1
+	return c / n if n > 0 else _spawn_point
+
+
+func lanterns_near(pos: Vector3, r: float, except: Node) -> int:
+	var n := 0
+	for p in pilgrims:
+		if p != except and p.is_alive() and p.global_position.distance_to(pos) < r:
+			n += 1
+	if current_beacon and current_beacon.is_lit and current_beacon.global_position.distance_to(pos) < 20.0:
+		n += 1
+	return n
+
+
+func _update_shader_params() -> void:
+	var m := world.terrain.material_override as ShaderMaterial
+	if m:
+		m.set_shader_parameter("hush_level", hush.level)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match (event as InputEventKey).keycode:
+			KEY_ENTER, KEY_SPACE:
+				if _world_ready and not started:
+					begin_journey()
+			KEY_R:
+				if game_over:
+					get_tree().reload_current_scene()
+			KEY_ESCAPE:
+				get_tree().quit()
+
+
+# ---------------------------------------------------------------- test/screenshot harness
+var _shots_taken := 0
+func _handle_test_capture() -> void:
+	var frames := int(_args.get("frames", "240"))
+	if _frame == frames:
+		if _args.has("cam"):
+			var c: PackedStringArray = str(_args["cam"]).split(",")
+			spirit.following = false
+			spirit.yaw = float(c[0])
+			spirit.pitch = float(c[1])
+			spirit.distance = float(c[2])
+	if _frame == frames + 30:
+		if DisplayServer.get_name() != "headless":
+			var img := get_viewport().get_texture().get_image()
+			img.save_png(str(_args["shot"]))
+		print("SHOT saved %s  fps=%d echo=%d alive=%d lit=%d hush=%.1f navbakes=%d last_bake_ms=%d" % [
+			_args["shot"], Engine.get_frames_per_second(), echo, pilgrims_alive(), beacons_lit,
+			hush.level, nav.bake_count, nav.last_bake_ms])
+		get_tree().quit()

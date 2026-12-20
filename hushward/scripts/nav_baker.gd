@@ -1,0 +1,133 @@
+class_name NavBaker
+extends Node3D
+## Runtime Recast navmesh for destructible voxel terrain.
+## The live voxels in a box covering the pilgrims and their goal are meshed with the Transvoxel
+## mesher, handed to NavigationServer3D (Recast) as source geometry, and baked on a worker
+## thread. Any terrain edit inside the box schedules a rebake.
+
+signal baked
+
+const MAX_HALF_EXTENT := 90.0
+const MARGIN := 18.0
+
+var world: WorldTerrain
+var region: NavigationRegion3D
+var _busy := false
+var _pending := false
+var _debounce := -1.0
+var _box := AABB()
+var _extra_geometry: Array[Callable] = []  # callables(source_geometry) for boulders etc.
+var bake_count := 0
+var last_bake_ms := 0
+
+
+func _ready() -> void:
+	region = NavigationRegion3D.new()
+	add_child(region)
+
+
+func _make_navmesh() -> NavigationMesh:
+	var nm := NavigationMesh.new()
+	nm.cell_size = 0.25
+	nm.cell_height = 0.25
+	nm.agent_radius = 0.35
+	nm.agent_height = 1.5
+	nm.agent_max_climb = 0.75
+	nm.agent_max_slope = 48.0
+	nm.region_min_size = 4.0
+	nm.edge_max_error = 1.4
+	nm.detail_sample_distance = 4.0
+	nm.filter_low_hanging_obstacles = true
+	nm.filter_ledge_spans = true
+	nm.filter_walkable_low_height_spans = true
+	return nm
+
+
+func add_geometry_provider(c: Callable) -> void:
+	_extra_geometry.append(c)
+
+
+## Ask for a bake covering these points. Cheap to call often.
+func cover(points: PackedVector3Array) -> void:
+	if points.is_empty():
+		return
+	var box := AABB(points[0], Vector3.ZERO)
+	for p in points:
+		box = box.expand(p)
+	box = box.grow(MARGIN)
+	box.position.y -= 12.0
+	box.size.y += 24.0
+	# clamp horizontal size around the centre
+	var c := box.get_center()
+	box.size.x = minf(box.size.x, MAX_HALF_EXTENT * 2.0)
+	box.size.z = minf(box.size.z, MAX_HALF_EXTENT * 2.0)
+	box.size.y = minf(box.size.y, 140.0)
+	box.position = c - box.size * 0.5
+	# Only rebake when the needed box is not already inside the current one.
+	if _box.size != Vector3.ZERO and _box.encloses(box):
+		return
+	_box = box.grow(10.0)
+	request()
+
+
+## Terrain changed somewhere: rebake if it touches the navmesh box.
+func notify_edit(center: Vector3, radius: float) -> void:
+	if _box.size == Vector3.ZERO:
+		return
+	if _box.grow(radius).has_point(center):
+		_debounce = 0.35
+
+
+func request() -> void:
+	_debounce = 0.05
+
+
+func _process(delta: float) -> void:
+	if _debounce >= 0.0:
+		_debounce -= delta
+		if _debounce < 0.0:
+			if _busy:
+				_pending = true
+			else:
+				_bake()
+
+
+func _bake() -> void:
+	if _box.size == Vector3.ZERO:
+		return
+	var t0 := Time.get_ticks_msec()
+	var origin := Vector3i(floori(_box.position.x), floori(_box.position.y), floori(_box.position.z))
+	var size := Vector3i(ceili(_box.size.x), ceili(_box.size.y), ceili(_box.size.z))
+	if not world.terrain.is_area_meshed(AABB(Vector3(origin), Vector3(size)).grow(-8.0)):
+		# Terrain around here is still streaming in: try again shortly.
+		_debounce = 0.5
+		return
+	var mesh := world.extract_mesh(origin, size)
+	var source := NavigationMeshSourceGeometryData3D.new()
+	if mesh != null and mesh.get_surface_count() > 0:
+		source.add_mesh(mesh, Transform3D(Basis(), Vector3(origin)))
+	for c in _extra_geometry:
+		c.call(source)
+	var nm := _make_navmesh()
+	nm.filter_baking_aabb = AABB(Vector3(origin), Vector3(size))
+	_busy = true
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, source, _on_baked.bind(nm, t0))
+
+
+func _on_baked(nm: NavigationMesh, t0: int) -> void:
+	region.navigation_mesh = nm
+	_busy = false
+	if OS.get_cmdline_user_args().has("--trace"):
+		var v := nm.get_vertices()
+		var space := get_world_3d().direct_space_state
+		var errs := []
+		for i in range(0, v.size(), maxi(1, v.size() / 6)):
+			var g: float = world.ground_hit(v[i].x, v[i].z, space, v[i].y + 3.0)
+			errs.append("%.2f" % (v[i].y - g))
+		print("NAVBAKE verts=%d polys=%d box=%s navY-groundY=%s" % [v.size(), nm.get_polygon_count(), _box, errs])
+	bake_count += 1
+	last_bake_ms = Time.get_ticks_msec() - t0
+	baked.emit()
+	if _pending:
+		_pending = false
+		_debounce = 0.05

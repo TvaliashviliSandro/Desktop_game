@@ -1,0 +1,431 @@
+class_name Pilgrim
+extends CharacterBody3D
+## An autonomous lantern-bearer. The player never controls them directly.
+## Pathfinding: NavigationAgent3D on a Recast navmesh baked from the voxel terrain.
+## Brain: a small utility-driven state machine with fatigue, fear and the Hush.
+
+signal arrived(p: Pilgrim)
+signal lost(p: Pilgrim)
+signal stuck_changed(p: Pilgrim, is_stuck: bool)
+
+enum State { WALK, REST, STUCK, FLEE, SING, WAIT, QUIETED }
+
+const GRAVITY := 18.0
+const NAMES := ["Ilse", "Toma", "Varo", "Nadi", "Ossian", "Mirel", "Kesh", "Aune", "Brann",
+	"Liv", "Corra", "Edda", "Fenn", "Hale", "Iro", "Jona", "Sela", "Ruun", "Tavi", "Wren"]
+
+var game: Node  # main.gd
+var display_name := ""
+var state := State.WAIT
+var speed := 2.6
+var courage := 0.6
+var stamina_max := 100.0
+var stamina := 100.0
+var fear := 0.0
+var quiet := 0.0           # 0 = fine, 1 = taken by the Hush
+var lantern_color := Color(1.0, 0.68, 0.32)
+var target := Vector3.ZERO
+var target_offset := Vector3.ZERO
+var stuck := false
+
+var agent: NavigationAgent3D
+var lantern: OmniLight3D
+var lantern_mesh: MeshInstance3D
+var body_pivot: Node3D
+var cloak: MeshInstance3D
+var head: MeshInstance3D
+var foot_l: MeshInstance3D
+var foot_r: MeshInstance3D
+var staff: Node3D
+var marker: Label3D
+
+var _repath_t := 0.0
+var _walk_phase := 0.0
+var _no_progress_t := 0.0
+var _last_progress_pos := Vector3.ZERO
+var _flicker_t := 0.0
+var _safe_velocity := Vector3.ZERO
+var _rest_t := 0.0
+var _fall_start_y := 0.0
+var _safety_t := 0.0
+var _last_safe := Vector3.ZERO
+
+
+func setup(p_game: Node, rng: RandomNumberGenerator, index: int) -> void:
+	game = p_game
+	display_name = NAMES[index % NAMES.size()]
+	speed = rng.randf_range(2.2, 3.0)
+	courage = rng.randf_range(0.3, 1.0)
+	stamina_max = rng.randf_range(80.0, 130.0)
+	stamina = stamina_max
+	target_offset = Vector3(rng.randf_range(-1.8, 1.8), 0, rng.randf_range(-1.8, 1.8))
+	lantern_color = Color.from_hsv(rng.randf_range(0.06, 0.11), rng.randf_range(0.55, 0.75), 1.0)
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1 | 4  # terrain + boulders
+	floor_max_angle = deg_to_rad(50)
+	floor_snap_length = 0.4
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.28
+	cap.height = 1.4
+	shape.shape = cap
+	shape.position.y = 0.7
+	add_child(shape)
+
+	agent = NavigationAgent3D.new()
+	agent.path_desired_distance = 0.9
+	agent.path_height_offset = 0.6
+	agent.target_desired_distance = 1.2
+	agent.radius = 0.4
+	agent.height = 1.5
+	agent.avoidance_enabled = false
+	agent.neighbor_distance = 6.0
+	agent.max_speed = 3.5
+	agent.path_max_distance = 4.0
+	agent.velocity_computed.connect(func(v: Vector3) -> void: _safe_velocity = v)
+	add_child(agent)
+
+	_build_visual()
+	_last_progress_pos = global_position
+
+
+func _build_visual() -> void:
+	body_pivot = Node3D.new()
+	add_child(body_pivot)
+
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.22, 0.2, 0.23).lerp(lantern_color, 0.08)
+	cloth.roughness = 0.95
+	cloak = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.12
+	cone.bottom_radius = 0.36
+	cone.height = 1.05
+	cone.radial_segments = 10
+	cloak.mesh = cone
+	cloak.material_override = cloth
+	cloak.position.y = 0.62
+	body_pivot.add_child(cloak)
+
+	head = MeshInstance3D.new()
+	var hood := SphereMesh.new()
+	hood.radius = 0.17
+	hood.height = 0.38
+	head.mesh = hood
+	head.material_override = cloth
+	head.position.y = 1.22
+	body_pivot.add_child(head)
+	# face shadow: a dark disc inside the hood
+	var face := MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.11
+	fm.height = 0.2
+	face.mesh = fm
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.02, 0.02, 0.03)
+	face.material_override = dark
+	face.position = Vector3(0, -0.02, -0.09)
+	head.add_child(face)
+
+	var shoe := StandardMaterial3D.new()
+	shoe.albedo_color = Color(0.12, 0.1, 0.09)
+	for side in [-1, 1]:
+		var foot := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.11, 0.08, 0.2)
+		foot.mesh = bm
+		foot.material_override = shoe
+		foot.position = Vector3(0.11 * side, 0.04, 0)
+		body_pivot.add_child(foot)
+		if side < 0:
+			foot_l = foot
+		else:
+			foot_r = foot
+
+	staff = Node3D.new()
+	staff.position = Vector3(0.3, 0, -0.1)
+	body_pivot.add_child(staff)
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.02
+	pm.bottom_radius = 0.025
+	pm.height = 1.75
+	pole.mesh = pm
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.25, 0.17, 0.1)
+	pole.material_override = wood
+	pole.position.y = 0.875
+	staff.add_child(pole)
+
+	lantern_mesh = MeshInstance3D.new()
+	var lm := SphereMesh.new()
+	lm.radius = 0.08
+	lm.height = 0.16
+	lantern_mesh.mesh = lm
+	var glow := StandardMaterial3D.new()
+	glow.emission_enabled = true
+	glow.emission = lantern_color
+	glow.emission_energy_multiplier = 6.0
+	glow.albedo_color = lantern_color
+	lantern_mesh.material_override = glow
+	lantern_mesh.position = Vector3(0.12, 1.62, 0)
+	staff.add_child(lantern_mesh)
+
+	lantern = OmniLight3D.new()
+	lantern.light_color = lantern_color
+	lantern.light_energy = 2.2
+	lantern.omni_range = 9.0
+	lantern.omni_attenuation = 1.4
+	lantern.shadow_enabled = false
+	lantern.position = lantern_mesh.position
+	staff.add_child(lantern)
+
+	marker = Label3D.new()
+	marker.text = "?"
+	marker.font_size = 96
+	marker.outline_size = 18
+	marker.modulate = Color(1, 0.85, 0.5)
+	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	marker.no_depth_test = true
+	marker.fixed_size = true
+	marker.pixel_size = 0.0006
+	marker.position.y = 2.3
+	marker.visible = false
+	add_child(marker)
+
+
+func set_target(pos: Vector3) -> void:
+	target = pos + target_offset
+	agent.target_position = target
+	if state == State.WAIT or state == State.SING or state == State.STUCK:
+		state = State.WALK
+	_repath_t = 0.0
+
+
+func is_alive() -> bool:
+	return state != State.QUIETED
+
+
+func _physics_process(delta: float) -> void:
+	if state == State.QUIETED:
+		return
+	_safety_check(delta)
+	_update_needs(delta)
+	_think(delta)
+
+	var desired := Vector3.ZERO
+	var has_nav: bool = game.nav.bake_count > 0 and agent.get_current_navigation_path().size() > 0
+	if (state == State.WALK or state == State.FLEE) and has_nav:
+		if not agent.is_navigation_finished():
+			var next := agent.get_next_path_position()
+			var to := next - global_position
+			to.y = 0
+			if to.length() > 0.05:
+				var mul := 1.0
+				if state == State.FLEE:
+					mul = 1.35
+				elif stamina < stamina_max * 0.25:
+					mul = 0.65
+				desired = to.normalized() * speed * mul
+		desired += _separation() * speed
+	
+
+	velocity.x = lerpf(velocity.x, desired.x, clampf(delta * 8.0, 0, 1))
+	velocity.z = lerpf(velocity.z, desired.z, clampf(delta * 8.0, 0, 1))
+	if is_on_floor():
+		# impact speed tells a stumble from a real fall (v^2 = 2gh: 13 m/s ~ 4.7 m drop)
+		if _fall_start_y > 13.0:
+			_on_hard_landing(_fall_start_y * _fall_start_y / (2.0 * GRAVITY))
+		_fall_start_y = 0.0
+		velocity.y = -0.5
+	else:
+		velocity.y -= GRAVITY * delta
+		_fall_start_y = maxf(_fall_start_y, -velocity.y)
+	# Step up small ledges left by digging: nudge upward when blocked while walking.
+	var pre := global_position
+	move_and_slide()
+	if desired.length() > 0.5 and is_on_wall() and is_on_floor():
+		var moved := (global_position - pre)
+		moved.y = 0
+		if moved.length() < desired.length() * delta * 0.3:
+			global_position.y += 0.35
+	_animate(delta, Vector2(velocity.x, velocity.z).length())
+
+
+## Failsafe: if streaming or an edit ever drops a pilgrim inside the mountain, put them back.
+func _safety_check(delta: float) -> void:
+	_safety_t -= delta
+	if _safety_t > 0.0:
+		return
+	_safety_t = 0.5
+	var space := get_world_3d().direct_space_state
+	var g: float = game.world.ground_hit(global_position.x, global_position.z, space, global_position.y + 60.0)
+	if is_nan(g):
+		return  # no collision here yet; nothing to compare against
+	if global_position.y < g - 1.5:
+		# Is there open air right above us (a tunnel)? Then we're fine.
+		var up := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.UP * 2.5, 1)
+		if not space.intersect_ray(up).is_empty():
+			global_position = _last_safe if _last_safe != Vector3.ZERO else Vector3(global_position.x, g + 0.3, global_position.z)
+			velocity = Vector3.ZERO
+			_fall_start_y = 0.0
+	elif is_on_floor():
+		_last_safe = global_position
+
+
+## Soft crowd separation: step aside from pilgrims that are too close.
+func _separation() -> Vector3:
+	var push := Vector3.ZERO
+	for o in game.pilgrims:
+		if o == self or not o.is_alive():
+			continue
+		var d: Vector3 = global_position - o.global_position
+		d.y = 0
+		var l := d.length()
+		if l < 1.1 and l > 0.001:
+			push += d / l * (1.1 - l)
+	return push
+
+
+func _update_needs(delta: float) -> void:
+	# Fatigue: climbing costs more than walking flat.
+	var horiz := Vector2(velocity.x, velocity.z).length()
+	if state == State.WALK or state == State.FLEE:
+		var climb := maxf(get_real_velocity().y, 0.0)
+		stamina -= (horiz * 0.35 + climb * 4.0) * delta
+	else:
+		stamina = minf(stamina_max, stamina + 9.0 * delta)
+	stamina = clampf(stamina, 0.0, stamina_max)
+
+	# Fear: the Hush below, and darkness (no other lantern close by).
+	var hush_gap: float = global_position.y - game.hush_level
+	var target_fear := 0.0
+	if hush_gap < 8.0:
+		target_fear += (8.0 - hush_gap) / 8.0
+	if game.lanterns_near(global_position, 9.0, self) == 0:
+		target_fear += 0.35
+	target_fear *= (1.3 - courage)
+	fear = lerpf(fear, clampf(target_fear, 0.0, 1.0), clampf(delta * 1.5, 0, 1))
+
+	# The Hush quiets those it touches.
+	if hush_gap < 0.2:
+		quiet += delta / 2.8
+	else:
+		quiet = maxf(0.0, quiet - delta / 4.0)
+	if quiet >= 1.0:
+		print("LOST %s to the Hush at %s (hush %.1f)" % [display_name, global_position, game.hush_level])
+		_be_quieted()
+
+
+func _think(delta: float) -> void:
+	_repath_t -= delta
+	match state:
+		State.WALK, State.FLEE:
+			if state == State.WALK and fear > 0.55:
+				state = State.FLEE
+			elif state == State.FLEE and fear < 0.3:
+				state = State.WALK
+			if state == State.WALK and stamina < 8.0 and fear < 0.3:
+				state = State.REST
+				_rest_t = 0.0
+				return
+			if _repath_t <= 0.0:
+				_repath_t = 1.2
+				agent.target_position = target
+			# Arrival
+			var flat := Vector2(global_position.x - target.x, global_position.z - target.z)
+			if flat.length() < 3.2 and absf(global_position.y - target.y) < 3.0:
+				state = State.SING
+				_set_stuck(false)
+				arrived.emit(self)
+				return
+			# Progress watchdog: if no real progress for a while, we're stuck.
+			if global_position.distance_to(_last_progress_pos) > 1.5:
+				_last_progress_pos = global_position
+				_no_progress_t = 0.0
+				_set_stuck(false)
+			else:
+				_no_progress_t += delta
+			if agent.is_navigation_finished() and flat.length() > 4.0:
+				_no_progress_t += delta * 2.0
+			if _no_progress_t > 7.0:
+				_set_stuck(true)
+		State.REST:
+			_rest_t += delta
+			if fear > 0.45 or (stamina > stamina_max * 0.8 and _rest_t > 2.0):
+				state = State.WALK
+		State.STUCK:
+			pass
+		State.SING, State.WAIT:
+			pass
+
+
+func _set_stuck(v: bool) -> void:
+	if v == stuck:
+		return
+	stuck = v
+	marker.visible = v
+	if v:
+		# keep trying, slowly: the player may open a way at any moment
+		_no_progress_t = 0.0
+	stuck_changed.emit(self, v)
+
+
+func _on_hard_landing(h: float) -> void:
+	# A rough fall tires a pilgrim badly; a very long one takes the lantern-light out of them.
+	stamina = maxf(0.0, stamina - h * 6.0)
+	fear = minf(1.0, fear + 0.3)
+	if h > 16.0:
+		print("LOST %s hard landing h=%.1f at %s" % [display_name, h, global_position])
+		_be_quieted()
+
+
+func _be_quieted() -> void:
+	if state == State.QUIETED:
+		return
+	state = State.QUIETED
+	_set_stuck(false)
+	marker.visible = false
+	lost.emit(self)
+	var tw := create_tween()
+	tw.tween_property(lantern, "light_energy", 0.0, 1.5)
+	tw.parallel().tween_property(body_pivot, "scale", Vector3(1, 0.05, 1), 2.0)
+	tw.tween_callback(queue_free)
+
+
+func _animate(delta: float, spd: float) -> void:
+	# Procedural animation: step cycle, bob, lean into slopes, lantern sway.
+	var moving := spd > 0.2
+	if moving:
+		_walk_phase += delta * spd * 3.2
+		var face := Vector3(velocity.x, 0, velocity.z)
+		if face.length() > 0.1:
+			var yaw := atan2(-face.x, -face.z)
+			body_pivot.rotation.y = lerp_angle(body_pivot.rotation.y, yaw, clampf(delta * 8.0, 0, 1))
+	var s := sin(_walk_phase)
+	var amp := 1.0 if moving else 0.0
+	foot_l.position.z = s * 0.16 * amp
+	foot_r.position.z = -s * 0.16 * amp
+	foot_l.position.y = 0.04 + maxf(0.0, s) * 0.07 * amp
+	foot_r.position.y = 0.04 + maxf(0.0, -s) * 0.07 * amp
+	cloak.position.y = 0.62 + absf(cos(_walk_phase)) * 0.03 * amp
+	head.position.y = 1.22 + absf(cos(_walk_phase)) * 0.035 * amp
+	var lean := -0.12 * amp
+	if state == State.FLEE:
+		lean = -0.25
+	if state == State.REST:
+		lean = 0.25  # hunched
+	cloak.rotation.x = lerpf(cloak.rotation.x, lean, clampf(delta * 5.0, 0, 1))
+	staff.rotation.z = sin(_walk_phase * 0.5) * 0.06 * amp
+	if state == State.SING:
+		staff.rotation.x = lerpf(staff.rotation.x, -0.5, clampf(delta * 3.0, 0, 1))
+		head.position.y = 1.24 + sin(Time.get_ticks_msec() * 0.003 + target_offset.x) * 0.02
+	else:
+		staff.rotation.x = lerpf(staff.rotation.x, 0.0, clampf(delta * 3.0, 0, 1))
+	# Lantern flicker, dimmed by fear and by the Hush
+	_flicker_t += delta
+	var flick := 0.9 + 0.1 * sin(_flicker_t * 13.0) * sin(_flicker_t * 7.3 + 1.0)
+	lantern.light_energy = 2.2 * flick * (1.0 - quiet) * (1.0 - fear * 0.3)
