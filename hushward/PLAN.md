@@ -43,7 +43,7 @@ What makes it different from existing games:
 Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desktop_game:
 1. Windows template: `scons platform=windows target=template_release use_mingw=yes d3d12=no -j3` in
    /home/user/deps/godot (log /home/user/deps/build_win.log; mingw-w64 posix installed via apt).
-2. Effekseer for Windows: cross-compile addon with mingw (see tools/effekseer_notes.md), put the .dll where
+2. [DONE 23:27, dll installed, imports only KERNEL32/msvcrt; rebuild: cd /home/user/deps/effekseer4/Dev/Cpp && scons platform=windows arch=x86_64 target=template_release use_mingw=yes] Effekseer for Windows: cross-compile addon with mingw (see tools/effekseer_notes.md), put the .dll where
    addons/effekseer/effekseer.gdextension expects it.
 3. export_presets.cfg "Windows Desktop" with custom_template/release = the built .exe, embed_pck=true;
    export with `godot --headless --export-release "Windows Desktop" build/windows/Hushward.exe`.
