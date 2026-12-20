@@ -33,6 +33,8 @@ func scatter(a: Vector3, b: Vector3) -> void:
 			continue  # boulders sit on slopes, above the danger, not on cliffs
 		if h < game.hush_level + 6.0:
 			continue
+		if Vector2(p.x - a.x, p.z - a.z).length() < 45.0 or Vector2(p.x - b.x, p.z - b.z).length() < 20.0:
+			continue  # never block the camp or the beacon itself
 		_spawn(Vector3(p.x, h, p.z), rng.randf_range(0.8, 1.9))
 		placed += 1
 
@@ -118,5 +120,6 @@ func add_to_nav_source(source: NavigationMeshSourceGeometryData3D) -> void:
 		var rb := b as RigidBody3D
 		var r: float = rb.get_meta("radius")
 		var bm := BoxMesh.new()
-		bm.size = Vector3.ONE * r * 1.6
-		source.add_mesh_array(bm.get_mesh_arrays(), Transform3D(Basis(), rb.global_position))
+		# footprint a bit wider than the rock, reaching into the ground so Recast cuts it out
+		bm.size = Vector3(r * 2.3, r * 2.0 + 1.0, r * 2.3)
+		source.add_mesh_array(bm.get_mesh_arrays(), Transform3D(Basis(), rb.global_position - Vector3(0, 0.5, 0)))

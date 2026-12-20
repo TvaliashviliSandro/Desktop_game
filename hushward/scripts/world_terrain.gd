@@ -95,6 +95,12 @@ func _make_generator() -> VoxelGeneratorGraph:
 func _make_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/mountain.gdshader")
+	# Rock detail texture made with Material Maker (RodZill4/material-maker, examples/rock.ptex)
+	var tex := load("res://assets/textures/mm_rock_albedo.png") as Texture2D
+	if tex:
+		m.set_shader_parameter("rock_albedo", tex)
+		m.set_shader_parameter("has_rock_textures", true)
+		m.set_shader_parameter("tex_scale", 0.09)
 	return m
 
 

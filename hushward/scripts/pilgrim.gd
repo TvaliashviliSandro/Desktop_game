@@ -244,14 +244,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 		_fall_start_y = maxf(_fall_start_y, -velocity.y)
-	# Step up small ledges left by digging: nudge upward when blocked while walking.
-	var pre := global_position
+	# Step up ledges the navmesh calls walkable (Recast agent_max_climb) but the capsule can't
+	# simply slide over: if there is room up and slightly ahead, step there.
 	move_and_slide()
-	if desired.length() > 0.5 and is_on_wall() and is_on_floor():
-		var moved := (global_position - pre)
-		moved.y = 0
-		if moved.length() < desired.length() * delta * 0.3:
-			global_position.y += 0.35
+	if desired.length() > 0.5 and is_on_wall():
+		_try_step(desired)
 	_animate(delta, Vector2(velocity.x, velocity.z).length())
 
 
@@ -274,6 +271,19 @@ func _safety_check(delta: float) -> void:
 			_fall_start_y = 0.0
 	elif is_on_floor():
 		_last_safe = global_position
+
+
+func _try_step(desired: Vector3) -> void:
+	var fwd := Vector3(desired.x, 0, desired.z).normalized() * 0.4
+	for h: float in [0.45, 0.85]:
+		var up := Vector3.UP * h
+		if test_move(global_transform, up):
+			continue  # ceiling
+		if test_move(global_transform.translated(up), fwd):
+			continue  # still blocked at this height
+		global_position += up + fwd
+		velocity.y = 0.0
+		return
 
 
 ## Soft crowd separation: step aside from pilgrims that are too close.

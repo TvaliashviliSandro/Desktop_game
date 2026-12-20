@@ -133,8 +133,36 @@ func _grass_asset() -> Resource:
 	ma.set("lod0_range", 70.0)
 	var m := ma.get("material_override") as StandardMaterial3D
 	if m:
-		m.albedo_color = Color(0.22, 0.3, 0.2)
+		m.albedo_color = Color(0.3, 0.38, 0.27)
+		m.albedo_texture = _blade_texture()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return ma
+
+
+## A tuft of thin grass blades with alpha, drawn procedurally.
+func _blade_texture() -> ImageTexture:
+	var w := 64
+	var h := 64
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	for b in 14:
+		var x0 := r.randf_range(8, w - 8)
+		var lean := r.randf_range(-14, 14)
+		var tall := r.randf_range(0.45, 1.0) * h
+		var shade := r.randf_range(0.6, 1.0)
+		for yy in int(tall):
+			var t := yy / tall
+			var x := x0 + lean * t * t
+			var half := lerpf(1.6, 0.3, t)
+			for xx in range(int(x - half), int(x + half) + 1):
+				if xx >= 0 and xx < w:
+					img.set_pixel(xx, h - 1 - yy, Color(shade * (0.6 + t * 0.4), shade, shade * 0.8, 1.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 ## Build (or rebuild) the 2 km landscape centred on `c`.

@@ -68,7 +68,9 @@ void fragment() {
 	float grain = fbm(wpos * 1.3);
 	vec3 rock = mix(rock_dark, rock_color, clamp(strata * 0.6 + grain * 0.7, 0.0, 1.0));
 	if (has_rock_textures) {
-		rock *= triplanar_tex(rock_albedo, wpos, w) * 1.6;
+		// Material Maker rock: use its luminance only, so it adds detail without warming the palette
+		float detail = dot(triplanar_tex(rock_albedo, wpos, w), vec3(0.333));
+		rock *= mix(0.55, 1.55, smoothstep(0.2, 0.55, detail));
 	}
 
 	float flatness = smoothstep(0.45, 0.97, n.y);
@@ -98,7 +100,6 @@ void fragment() {
 	SPECULAR = 0.35;
 	if (has_rock_textures) {
 		// detail normal from the rock texture's luminance slope (cheap)
-		NORMAL_MAP = triplanar_tex(rock_normal, wpos, w);
-		NORMAL_MAP_DEPTH = (1.0 - snow_amt) * 0.8;
+		// (detail normals skipped: naive triplanar tangent normals look wrong on voxel meshes)
 	}
 }

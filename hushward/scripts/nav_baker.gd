@@ -32,7 +32,7 @@ func _make_navmesh() -> NavigationMesh:
 	nm.cell_height = 0.25
 	nm.agent_radius = 0.35
 	nm.agent_height = 1.5
-	nm.agent_max_climb = 0.75
+	nm.agent_max_climb = 0.7
 	nm.agent_max_slope = 48.0
 	nm.region_min_size = 4.0
 	nm.edge_max_error = 1.4

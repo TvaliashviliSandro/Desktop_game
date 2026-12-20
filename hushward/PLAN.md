@@ -72,6 +72,14 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 00:25 UTC
+- Material Maker: ran its CLI exporter (`--export-material`, needs `--import` of the MM project once) on
+  examples/rock.ptex -> assets/textures/mm_rock_albedo.png, used as luminance detail in the rock shader.
+- Grass cards got a procedural blade texture. Boulders kept 45 m from camp, 20 m from beacons; their
+  navmesh footprint now covers the whole rock (pilgrims used to jam against them).
+- Pilgrims now step up rock lips the navmesh allows (test_move-based step), fixing a real "stuck" bug.
+- Sim test: `tools/sim.sh 5000 --autostart --trace --checkat=4900` prints per-pilgrim reachability.
+
 ### 2026-12-21 00:00 UTC
 - M5 (part): FarLands (scripts/far_lands.gd) = Terrain3D 2 km horizon sampled from the voxel generator,
   sunk 70 m under the play area (else it pokes through), pines on far slopes, grass on near meadows,

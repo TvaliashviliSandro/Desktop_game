@@ -155,6 +155,23 @@ func _process(delta: float) -> void:
 	_update_shader_params()
 	if _args.has("shot"):
 		_handle_test_capture()
+	if _args.has("trace") and _frame == int(_args.get("checkat", "150")):
+		for b in get_tree().get_nodes_in_group("boulder"):
+			if (b as Node3D).global_position.distance_to(pilgrim_centroid()) < 12.0:
+				print("NEAR-BOULDER %s d=%.1f frozen=%s" % [b.global_position, b.global_position.distance_to(_spawn_point), b.freeze])
+		for n in get_children():
+			if n is Node3D and n.global_position.distance_to(_spawn_point) < 6.0 and not (n is Pilgrim):
+				print("NEAR-NODE %s %s" % [n.name, n.get_class()])
+		print("STUCK=%s" % str(pilgrims.map(func(p): return p.stuck)))
+		for pp in pilgrims:
+			var nx := pp.agent.get_next_path_position()
+			print("    next=%s dy=%.2f wall=%s floor=%s fnorm=%s vel=%s" % [nx, nx.y - pp.global_position.y, pp.is_on_wall(), pp.is_on_floor(), pp.get_floor_normal(), pp.velocity])
+			print("  %s pos=%s stuck=%s pathlen=%d reach=%s final=%s" % [pp.display_name, pp.global_position, pp.stuck, pp.agent.get_current_navigation_path().size(), pp.agent.is_target_reachable(), pp.agent.get_final_position()])
+		var c := pilgrim_centroid()
+		for mi in find_children("*", "MeshInstance3D", true, false):
+			var m3 := mi as MeshInstance3D
+			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
+				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
 	if _args.has("test-light") and _world_ready and _frame == 20:
 		current_beacon.light()
 		spirit.following = false
