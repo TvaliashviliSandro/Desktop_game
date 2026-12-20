@@ -1,0 +1,22 @@
+HUSHWARD - you are the mountain
+================================
+Double-click Hushward.exe. (Windows may warn about an unknown publisher: click "More info" -> "Run anyway".)
+
+The lantern-bearers climb toward the beacons on their own. The Hush (dark fog) rises from below.
+You cannot move them. Shape the mountain so they can get through.
+
+Mouse
+  Right-drag ........ turn the camera
+  Wheel ............. zoom
+  Left mouse ........ use the tool (Bridge: press at one end, release at the other)
+Keys
+  1 Carve  2 Raise  3 Bridge  4 Smooth
+  [ and ] ........... tool size
+  W A S D ........... move the camera      Q / E rotate
+  F ................. follow the pilgrims
+  Enter ............. begin     R ... restart after game over     Esc ... quit
+
+Every change costs Echo (the blue bar). Pilgrims reaching a beacon give Echo back.
+A "?" above a pilgrim means they cannot find a way: open one for them.
+Carving under a boulder makes it roll. It can crush a pilgrim, or block the Hush's path... or theirs.
+Needs a GPU with Vulkan support (most from 2016 onward).
