@@ -39,6 +39,18 @@ What makes it different from existing games:
 | guillaumeblanc/ozz-animation | Animation | Stretch goal: a small GDExtension wrapping ozz runtime sampling for pilgrim animation. Until then: procedural animation. |
 | turanszkjj/WickedEngine | Ray tracing / studio lighting | **Not combinable:** it is a complete separate engine, and a game can only run on one engine. Its lighting ideas are reproduced in Godot (SDFGI, volumetric fog, lantern lights). |
 
+## TOP PRIORITY (user asked, plays on Windows)
+Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desktop_game:
+1. Windows template: `scons platform=windows target=template_release use_mingw=yes d3d12=no -j3` in
+   /home/user/deps/godot (log /home/user/deps/build_win.log; mingw-w64 posix installed via apt).
+2. Effekseer for Windows: cross-compile addon with mingw (see tools/effekseer_notes.md), put the .dll where
+   addons/effekseer/effekseer.gdextension expects it.
+3. export_presets.cfg "Windows Desktop" with custom_template/release = the built .exe, embed_pck=true;
+   export with `godot --headless --export-release "Windows Desktop" build/windows/Hushward.exe`.
+4. Zip exe + dlls + a short HOW_TO_PLAY.txt; create release `hushward-v0.1` (prerelease, target branch hushward)
+   via `gh api repos/TvaliashviliSandro/desktop_game/releases` and upload the zip as an asset.
+5. Note the release link at the top of the status log.
+
 ## Milestones
 - [ ] M0 Engine: Godot 4.7.2 + godot_voxel built from source; headless + screenshot pipeline (Xvfb + lavapipe) verified
 - [ ] M1 World: endless voxel mountains from noise, god camera, dig/raise tools
