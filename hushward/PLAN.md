@@ -53,14 +53,25 @@ What makes it different from existing games:
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-20 22:35 UTC (session start)
+- M0 done: Godot 4.7.2 + godot_voxel built from source (29 min). Xvfb+lavapipe screenshots work (~3 fps);
+  `tools/sim.sh` runs fast deterministic headless sims (~1000 fps).
+- M1/M2 core done: voxel mountains, tools, runtime navmesh baking, pilgrims walk 85 m and light beacon 1.
+  Fixed: spawn on pinnacle, falling through unloaded collision, RVO jitter, path_height_offset.
+- In progress (subagents): Terrain3D GDExtension build, EffekseerForGodot4 build.
+- Next: dramatic terrain + lighting pass, hide cursor in shots, Material Maker rock textures,
+  patch voxel mesher to give navmesh raw arrays (avoid GPU readback), boulders (M4), balance.
+
 ## How to resume (for the hourly check-in)
 1. `cat /home/user/hushward/PLAN.md` and read the status log.
 2. If `/home/user/deps/godot/bin/godot.linuxbsd.editor.x86_64` is missing, the container was reset:
    re-run `/home/user/hushward/tools/bootstrap.sh` (clones and rebuilds engine; about 1 hour).
-   If `/home/user/hushward` itself is missing, restore it from the backup (see Backups below).
+   If `/home/user/hushward` is missing: `git clone -b hushward https://github.com/TvaliashviliSandro/desktop_game /home/user/desktop_game`
+   then `ln -s /home/user/desktop_game/hushward /home/user/hushward`.
 3. Pick the next unchecked milestone, work on it, verify with `tools/shot.sh`, update the log.
 4. Back up (see Backups).
 
 ## Backups
-The game source is pushed to the private artifact "Hushward: build log" (and to a GitHub
-repo once the user creates one). See tools/backup notes in the status log.
+Source lives in the user's repo TvaliashviliSandro/desktop_game, branch `hushward`, folder `hushward/`.
+Every check-in ends with a commit and `git -C /home/user/desktop_game -c push.negotiate=true push`.
+Never push to `master`. Plugin binaries (addons/*/bin) are not committed; rebuild per tools/*_notes.md.
