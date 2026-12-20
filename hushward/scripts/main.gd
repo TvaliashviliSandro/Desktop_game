@@ -15,6 +15,7 @@ var env: Environment
 var sun: DirectionalLight3D
 var viewer: VoxelViewer
 var boulders: Boulders
+var far: FarLands
 
 var pilgrims: Array[Pilgrim] = []
 var beacons: Array[Beacon] = []
@@ -77,6 +78,11 @@ func _ready() -> void:
 	var sy := _spawn_point.y
 	spirit.focus = _spawn_point
 	hush.level = sy - 26.0
+	far = FarLands.new()
+	far.game = self
+	add_child(far)
+	if not _args.has("nofar"):
+		far.build_around(_spawn_point)
 	hush.rate = 0.0  # still until the journey begins
 	if _args.has("autoplay"):
 		Engine.time_scale = float(_args.get("autoplay", "1"))
@@ -185,6 +191,7 @@ func _try_start_world() -> void:
 		p.y = world.surface_y(p.x, p.z, space) + 0.3
 		_add_pilgrim(p)
 	nav.cover(PackedVector3Array([_spawn_point, current_beacon.global_position]))
+	far.grass_near(_spawn_point, 2500)
 	_place_strays()
 	hud.show_title()
 	if _args.has("autostart"):
@@ -295,6 +302,9 @@ func _update_game(delta: float) -> void:
 		if _sing_t < 0.0:
 			_place_next_beacon(current_beacon.global_position)
 			_place_strays()
+			far.grass_near(current_beacon.global_position, 1200)
+			if not _args.has("nofar"):
+				far.build_around((beacons[-2].global_position + current_beacon.global_position) * 0.5)
 			_send_pilgrims_to(current_beacon)
 			hud.message("A new beacon wakes, higher up.", 3.0)
 

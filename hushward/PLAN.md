@@ -72,6 +72,11 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 00:00 UTC
+- M5 (part): FarLands (scripts/far_lands.gd) = Terrain3D 2 km horizon sampled from the voxel generator,
+  sunk 70 m under the play area (else it pokes through), pines on far slopes, grass on near meadows,
+  rebuilt around each new beacon. Softer snow drifts. shots/v4_far.png. Windows zip refreshed.
+
 ### 2026-12-20 23:40 UTC
 - Windows template (35 min), Effekseer + Terrain3D Windows DLLs cross-compiled; exported and published v0.1.
 

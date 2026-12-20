@@ -71,9 +71,11 @@ void fragment() {
 		rock *= triplanar_tex(rock_albedo, wpos, w) * 1.6;
 	}
 
-	float flatness = smoothstep(0.55, 0.85, n.y);
+	float flatness = smoothstep(0.45, 0.97, n.y);
 	float rel_h = wpos.y + wpos.z * snow_rise; // height above the local valley ramp
-	float snow_amt = flatness * smoothstep(snow_line - 6.0, snow_line + 4.0, rel_h + fbm(wpos * 0.2) * 10.0);
+	float drift = fbm(wpos * 0.35 + vec3(0.0, 0.0, wpos.x * 0.05));
+	float snow_amt = flatness * smoothstep(snow_line - 14.0, snow_line + 10.0, rel_h + fbm(wpos * 0.12) * 16.0);
+	snow_amt *= smoothstep(0.25, 0.7, drift + flatness * 0.35);
 	float moss_amt = flatness * (1.0 - smoothstep(4.0, 18.0, rel_h + fbm(wpos * 0.3) * 8.0));
 
 	vec3 col = rock;
