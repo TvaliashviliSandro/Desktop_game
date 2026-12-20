@@ -14,6 +14,7 @@ var hud: Hud
 var env: Environment
 var sun: DirectionalLight3D
 var viewer: VoxelViewer
+var boulders: Boulders
 
 var pilgrims: Array[Pilgrim] = []
 var beacons: Array[Beacon] = []
@@ -51,6 +52,11 @@ func _ready() -> void:
 
 	hush = Hush.new()
 	add_child(hush)
+
+	boulders = Boulders.new()
+	boulders.game = self
+	add_child(boulders)
+	nav.add_geometry_provider(boulders.add_to_nav_source)
 
 	spirit = Spirit.new()
 	spirit.game = self
@@ -143,6 +149,8 @@ func _process(delta: float) -> void:
 	_update_shader_params()
 	if _args.has("shot"):
 		_handle_test_capture()
+	if _args.has("test-boulder") and _world_ready:
+		_test_boulder()
 	if _args.has("trace") and _frame % 30 == 0 and _world_ready:
 		var parts := []
 		for p in pilgrims:
@@ -226,6 +234,7 @@ func _place_next_beacon(from: Vector3) -> void:
 	b.global_position = best
 	beacons.append(b)
 	current_beacon = b
+	boulders.scatter(from, best)
 
 
 ## Flattest ground near `center` (using the generator, so it works before chunks load).
@@ -340,6 +349,7 @@ func spend_echo(amount: float) -> bool:
 
 func on_terrain_edited(center: Vector3, radius: float) -> void:
 	nav.notify_edit(center, radius)
+	boulders.on_edit(center, radius)
 	if not started:
 		begin_journey()
 
@@ -413,3 +423,27 @@ func _handle_test_capture() -> void:
 			_args["shot"], Engine.get_frames_per_second(), echo, pilgrims_alive(), beacons_lit,
 			hush.level, nav.bake_count, nav.last_bake_ms])
 		get_tree().quit()
+
+
+var _tb: RigidBody3D
+var _tb_start := Vector3.ZERO
+func _test_boulder() -> void:
+	if _frame == 60:
+		var best_d := INF
+		for b in get_tree().get_nodes_in_group("boulder"):
+			var d := (b as Node3D).global_position.distance_to(_spawn_point)
+			if d < best_d:
+				best_d = d
+				_tb = b
+		if _tb == null:
+			print("TEST boulder: none placed")
+			return
+		_tb_start = _tb.global_position
+		var r: float = _tb.get_meta("radius")
+		echo = 999.0
+		for i in 3:
+			world.dig(_tb_start + Vector3(0, -r - 0.5 - i, 0), 2.5)
+		on_terrain_edited(_tb_start, 4.0)
+		print("TEST boulder at %s r=%.1f frozen=%s count=%d" % [_tb_start, r, _tb.freeze, get_tree().get_nodes_in_group("boulder").size()])
+	if _frame == 400 and is_instance_valid(_tb):
+		print("TEST boulder moved %.1f m, frozen=%s, now %s" % [_tb.global_position.distance_to(_tb_start), _tb.freeze, _tb.global_position])

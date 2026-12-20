@@ -383,6 +383,19 @@ func _on_hard_landing(h: float) -> void:
 		_be_quieted()
 
 
+## Hit by a rolling boulder.
+func struck(v: Vector3) -> void:
+	if state == State.QUIETED:
+		return
+	if v.length() > 7.5:
+		print("LOST %s crushed by a boulder" % display_name)
+		_be_quieted()
+		return
+	velocity = v * 0.8 + Vector3.UP * 3.0
+	stamina = maxf(0.0, stamina - 40.0)
+	fear = 1.0
+
+
 func _be_quieted() -> void:
 	if state == State.QUIETED:
 		return

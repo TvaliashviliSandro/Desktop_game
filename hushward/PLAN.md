@@ -60,6 +60,7 @@ What makes it different from existing games:
   Fixed: spawn on pinnacle, falling through unloaded collision, RVO jitter, path_height_offset.
 - In progress (subagents): Terrain3D GDExtension build, EffekseerForGodot4 build.
 - 22:50: dramatic cubed-ridge terrain + brighter moon done (shots/v2.png).
+- 22:50 check-in: M4 boulders done (Jolt rigid bodies, loosen when undercut, crush pilgrims, baked into navmesh). Verified with --test-boulder.
 - Next: Material Maker rock textures,
   patch voxel mesher to give navmesh raw arrays (avoid GPU readback), boulders (M4), balance.
 
