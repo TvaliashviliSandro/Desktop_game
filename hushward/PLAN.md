@@ -68,6 +68,10 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~21:10 UTC: MOBILE direction
+- User may publish on mobile only. MOBILE.md has the plan and an ordered checklist M-1..M-6. After the music batch,
+  hourly check-ins work through MOBILE.md (before the Tier 2 backlog). Android SDK needs dl.google.com (requested).
+
 ### 2026-12-21 ~21:00 UTC: user asked for 9 more songs (away until tomorrow)
 - Favourite is #8 "Embers Under Snow" (taverny + mystical); 5-7 also liked. Music agent is composing tracks 09-17
   in that style; rotation becomes 05-17 (02 out, 04 victory only). Previews 1-8 deleted; full songs go in
