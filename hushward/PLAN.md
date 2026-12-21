@@ -68,6 +68,13 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22 ~00:10 UTC: hourly check-in (phone): Play bundle pipeline
+- tools/build_aab.sh: Gradle build (android/ from android_source.zip, gitignored) -> build/android/Hushward.aab
+  (80 MB, arm64, voxel engine inside). Signed with the DEBUG key unless HUSHWARD_KEYSTORE/_KEY_ALIAS/_KEY_PASS
+  are set: Google Play needs the user's own upload key (they must create and back it up; ask them).
+- Retired songs 01-03 excluded from exports: APK 81 -> 72 MB. PRIVACY.md drafted (no data collected).
+- Next: performance on a real phone (user test), then Tier 2 / phone polish.
+
 ### 2026-12-21 ~23:15 UTC: hourly check-in (phone)
 - App icon (tools/make_icon.py -> assets/icon/, adaptive layers in the Android preset); verified inside the APK.
 - Android back button toggles the pause menu (quit_on_go_back=false); app to background -> auto-pause.

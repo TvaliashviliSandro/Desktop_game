@@ -72,5 +72,5 @@ Landscape only. Everything the mouse does gets a finger version:
 - [x] M-3 (DONE 12-21: UI 1.3x, tappable tool bar + brush -/+, foldable dock, no key hints, finger wording in tips/tutorial) Phone UI pass: larger tool bar and dock, collapsible dock, touch wording in the tutorial and How to play.
 - [x] M-4 (DONE 12-21: debug APK on branch android-build via tools/release_android.sh; untested on a device) Android export template with godot_voxel (needs dl.google.com for the Android SDK/NDK), plus Effekseer
       and Terrain3D for arm64. Debug APK the user can install on their own phone.
-- [ ] M-5 Play Store bundle (.aab), icons, splash, privacy policy page.
+- [~] M-5 (icon DONE, .aab pipeline DONE via tools/build_aab.sh, PRIVACY.md drafted; needs the user's upload key and a hosted privacy page) Play Store bundle (.aab), icons, splash, privacy policy page.
 - [ ] M-6 iOS: project settings ready; the final build on the user's Mac.
