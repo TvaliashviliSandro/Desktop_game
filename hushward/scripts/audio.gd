@@ -2,8 +2,8 @@ class_name GameAudio
 extends Node
 ## Sound is health. Each living pilgrim adds a faint voice to a choir under the music; when the Hush
 ## comes close the music is muffled (never silenced) and the choir fades into it.
-## Sound effects are synthesised by tools/make_audio.py; the soundtrack (four 3-4 minute songs)
-## is composed and rendered by tools/make_music.py into assets/music/.
+## Sound effects are synthesised by tools/make_audio.py; the soundtrack (3-4 minute songs) is
+## composed and rendered by tools/make_music.py into assets/music/.
 ## Game speed (Engine.time_scale) never touches the music: players are not affected by time_scale,
 ## fades run on real time, and AudioServer.playback_speed_scale is left alone.
 
@@ -127,16 +127,21 @@ func _process(delta: float) -> void:
 		music.hush_inside = inside
 
 
-## The soundtrack: a shuffled playlist on its own "Music" bus with ~3 s crossfades. Runs while the
+## The soundtrack: a shuffled playlist on its own "Music" bus with ~5.5 s crossfades. Runs while the
 ## game is paused (the menu keeps its music) and always on real time, never on game time.
+## Normal play shuffles the calm songs (Pale Steps and the four fantasy pieces) with no track twice in
+## a row; "Dawn at the Crown" plays only when the Crown is lit. The two upbeat arcade songs (01, 03)
+## are kept on disk but are not in the shuffle.
 class MusicDeck:
 	extends Node
 
 	const MUSIC_DIR := "res://assets/music/"
-	const TRACKS := ["01_lanterns_up_the_ridge", "02_pale_steps", "03_shades_in_the_snow", "04_dawn_at_the_crown"]
+	const TRACKS := ["01_lanterns_up_the_ridge", "02_pale_steps", "03_shades_in_the_snow", "04_dawn_at_the_crown",
+		"05_the_lantern_road", "06_hollow_of_the_old_spells", "07_procession_to_the_peaks", "08_embers_under_snow"]
+	const PLAYLIST := [1, 4, 5, 6, 7]  # indices into TRACKS that the regular shuffle plays
 	const VICTORY_TRACK := 3
-	const CROSSFADE := 3.0
-	const BASE_DB := -3.0
+	const CROSSFADE := 5.5
+	const BASE_DB := -6.0
 
 	var game: Node
 	var user_db := 0.0
@@ -182,36 +187,31 @@ class MusicDeck:
 	func begin() -> void:
 		if is_playing():
 			return
-		var first := randi() % 3  # the triumphant song is saved for later
-		_queue_refill(first)
-		_play(first, false)
+		_queue_refill(-1)
+		_play(_queue.pop_front(), false)
 
 	func play_track(i: int) -> void:
 		if i == track and is_playing():
 			return
 		_play(i, true)
 
+	## A fresh shuffle of the calm playlist that never starts with the song that just played.
 	func _queue_refill(avoid: int) -> void:
 		var pool: Array[int] = []
-		for i in TRACKS.size():
-			if i != avoid:
-				pool.append(i)
+		pool.assign(PLAYLIST)
 		pool.shuffle()
-		if _victory_seen:  # after The Crown is lit, its song comes back every other time
-			pool.erase(VICTORY_TRACK)
-			var mixed: Array[int] = []
-			for i in pool:
-				mixed.append(VICTORY_TRACK)
-				mixed.append(i)
-			pool = mixed
-			if avoid == VICTORY_TRACK:
-				pool.pop_front()
+		if pool.size() > 1 and pool[0] == avoid:
+			pool.append(pool.pop_front())
 		_queue = pool
 
 	func _next_track() -> int:
 		if _queue.is_empty():
 			_queue_refill(track)
-		return _queue.pop_front()
+		var nxt: int = _queue.pop_front()
+		if nxt == track and not _queue.is_empty():  # e.g. right after the victory song
+			_queue.append(nxt)
+			nxt = _queue.pop_front()
+		return nxt
 
 	func _load(i: int) -> AudioStream:
 		var s := load(MUSIC_DIR + TRACKS[i] + ".ogg") as AudioStream

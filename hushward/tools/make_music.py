@@ -794,24 +794,794 @@ SONGS = [
 ]
 
 
+# ============================================================================= fantasy set
+# Tracks 5-8: four calm fantasy / RPG-score pieces. They use their own small orchestra (no chip
+# leads, no drum kit) and an explicit, hand-written score: themes are absolute notes, sections
+# say which instrument plays which theme over which chord progression.
+#
+#   5  The Lantern Road           - D Dorian, 6/8 at 63 (dotted quarter), harp + flute
+#   6  Hollow of the Old Spells   - E Phrygian, 66 bpm, choir + celesta + low drone, sparse
+#   7  Procession to the Peaks    - Bb Lydian/Mixolydian, 72 bpm, soft horns, strings, distant frame drum
+#   8  Embers Under Snow          - A minor, 64 bpm, lute and cello duet, strings join later
+#
+# Instruments: Karplus-Strong harp and (double-course) lute, flute / ocarina with breath noise and
+# delayed vibrato, additive horns, detuned-saw string section through a soft filter with slow
+# attack, formant-filtered "aah"/"ooh" choir, celesta and glockenspiel, cello, a low drone, frame
+# drum and shaker, and a big hall reverb.
+
+def eq_curve(points, taps=1025):
+    """Linear-phase FIR from a piecewise-linear dB curve over log frequency [(hz, db), ...]."""
+    fs = np.log10([p[0] for p in points])
+    dbs = [p[1] for p in points]
+    return fir_from(lambda f: 10 ** (np.interp(np.log10(np.maximum(f, 10.0)), fs, dbs) / 20), taps)
+
+
+def fir_from(mag, taps=1025, nfft=16384):
+    f = np.fft.rfftfreq(nfft, 1.0 / SR)
+    h = np.fft.irfft(mag(f), nfft)
+    h = np.concatenate([h[-(taps // 2):], h[:taps // 2 + 1]]) * np.blackman(taps)
+    return h
+
+
+VOWELS = {  # (centre Hz, bandwidth Hz, gain) - a soft mixed choir
+    "ah": [(300, 420, 0.22), (720, 140, 1.0), (1150, 170, 0.55), (2700, 260, 0.2), (3500, 320, 0.1)],
+    "oo": [(280, 300, 0.5), (400, 110, 1.0), (800, 140, 0.4), (2500, 220, 0.06)],
+}
+
+
+def formant_fir(vowel):
+    def mag(f):
+        h = np.full_like(f, 0.03)
+        for fc, bw, g in VOWELS[vowel]:
+            h += g / (1 + ((f - fc) / (bw / 2)) ** 2)
+        return h / (1 + (f / 6000.0) ** 4) * (1 - 1 / (1 + (f / 90.0) ** 4))
+    return fir_from(mag, 2047)
+
+
+def parse_theme(s):
+    """'D5:3 F#5:2 r:1 | ...' -> [(midi or None, units)]"""
+    out = []
+    for tok in s.replace("|", " ").split():
+        name, d = tok.split(":")
+        if name == "r":
+            out.append((None, float(d)))
+            continue
+        m = re.fullmatch(r"([A-G])([#b]?)(-?\d)", name)
+        midi = 12 * (int(m.group(3)) + 1) + NOTE[m.group(1)] + {"#": 1, "b": -1, "": 0}[m.group(2)]
+        out.append((midi, float(d)))
+    return out
+
+
+def limiter(x, ceiling, win=0.02):
+    """Look-ahead brickwall-ish limiter: block-min gain spread +-1 block, then a centred moving average."""
+    w = int(win * SR)
+    a = np.abs(x).max(axis=0)
+    nb = -(-len(a) // w)
+    pad = np.zeros(nb * w)
+    pad[:len(a)] = a
+    g = np.minimum(1.0, ceiling / np.maximum(pad.reshape(nb, w).max(axis=1), 1e-9))
+    g3 = np.minimum(np.minimum(g, np.r_[1.0, g[:-1]]), np.r_[g[1:], 1.0])
+    gs = np.repeat(g3, w)[:len(a)]
+    c = np.cumsum(np.r_[0.0, gs])
+    lo = np.clip(np.arange(len(a)) - w // 2, 0, len(a))
+    hi = np.clip(np.arange(len(a)) + w // 2 + 1, 0, len(a))
+    gs = (c[hi] - c[lo]) / (hi - lo)
+    return x * gs
+
+
+def master_calm(out, wav_path):
+    """Like master(), but a gentle look-ahead limiter instead of a soft clipper (orchestral peaks)."""
+    rms = np.sqrt(np.mean(out ** 2))
+    x = out * (10 ** (-18.5 / 20) / rms)
+    lufs = None
+    for _ in range(5):
+        y = limiter(x, 0.9)
+        write_wav(wav_path, y)
+        lufs = measure_lufs(wav_path)
+        if lufs is None or abs(lufs - TARGET_LUFS) < 0.2:
+            break
+        x = x * 10 ** ((TARGET_LUFS - lufs) / 20)
+    peak = np.abs(y).max()
+    if peak > 0.95:
+        y = y * 0.95 / peak
+        write_wav(wav_path, y)
+    return lufs, peak
+
+
+STEM_FX = {  # stem: (eq points or None, reverb send)
+    "harp": ([(40, -30), (90, 0), (3000, 1), (6000, -4), (9000, -20)], 0.5),
+    "lute": ([(50, -30), (100, -2), (210, 3), (500, 0), (1300, -2), (2800, 0), (5000, -6), (8000, -18), (11000, -36)], 0.32),
+    "flute": ([(150, -24), (300, 0), (2500, 2), (5000, 0), (8000, -12), (11000, -32)], 0.45),
+    "horn": ([(45, -30), (90, 0), (700, 1), (2200, -6), (4500, -22), (8000, -40)], 0.55),
+    "horn_pad": ([(45, -30), (90, 0), (700, 1), (2200, -6), (4500, -22), (8000, -40)], 0.6),
+    "strings": ([(40, -30), (80, 0), (180, 0), (300, -3), (600, -1), (1500, 0), (3500, -6), (6000, -18), (9000, -36)], 0.5),
+    "strings_mel": ([(60, -30), (150, 0), (3000, 0), (5000, -8), (8000, -24)], 0.45),
+    "cello": ([(30, -30), (60, 0), (250, 2), (900, 0), (2000, -3), (4000, -14), (8000, -36)], 0.38),
+    "cello_bass": ([(30, -30), (55, 0), (250, 1), (800, -2), (1600, -10), (3000, -28)], 0.3),
+    "choir": (None, 0.6),
+    "choir_mel": (None, 0.55),
+    "bells": ([(150, -24), (300, 0), (4500, 0), (7000, -18), (10000, -42)], 0.6),
+    "drone": ([(25, -30), (45, 0), (350, 0), (900, -12), (2500, -36)], 0.3),
+    "perc_low": ([(30, -24), (50, 0), (1200, 0), (3500, -14), (7000, -34)], 0.35),
+    "perc_hi": ([(400, -24), (900, 0), (4500, 0), (7000, -12), (10000, -34)], 0.3),
+}
+STEM_LEVEL = {"harp": 1.1, "lute": 2.3, "flute": 0.55, "horn": 1.0, "horn_pad": 0.8, "strings": 0.55, "strings_mel": 0.5,
+              "cello": 0.45, "cello_bass": 0.7, "choir": 1.0, "choir_mel": 1.0, "bells": 0.45, "drone": 0.5,
+              "perc_low": 0.8, "perc_hi": 0.35}
+AIR = [(1500, 0), (3500, 3), (7000, 4), (10000, 0), (14000, -12)]
+PAD_INSTS = {"strings": "strings", "choir": "choir", "horns": "horn_pad", "cello_bass": "cello_bass", "drone": "drone"}
+
+
+class FantasySong(Song):
+    """Score-driven renderer for the calm fantasy set. Reuses Song.add/chord parsing and the export."""
+
+    def __init__(self, spec):
+        self.s = spec
+        self.rng = np.random.default_rng(spec["seed"])
+        self.BU = spec["meter"]  # units (eighth notes) per bar
+        self.US = 60.0 / spec["bpm"] / spec["beat_units"]  # seconds per eighth
+        self.bar = self.BU * self.US
+        self.secs = []
+        b = 0
+        for sec in spec["sections"]:
+            self.secs.append((b, sec))
+            b += sec["bars"]
+        self.nbars = b
+        self.bar_chords = []
+        for start, sec in self.secs:
+            syms = spec["progs"][sec["prog"]].split()
+            for i in range(sec["bars"]):
+                self.bar_chords.append([parse_chord(p, sec.get("tr", 0)) for p in syms[i % len(syms)].split("|")])
+        self.length = self.nbars * self.bar + 9.0
+        self.N = int(self.length * SR)
+        self.stems = {}
+        self.auto = {}  # stem -> per-bar gain (pads)
+        self.cache = {}
+        nrng = np.random.default_rng(7)
+        self.breath = filt(nrng.standard_normal(12 * SR), eq_curve([(200, -30), (600, 0), (3000, 0), (6000, -12), (9000, -30)], 255))
+        self.breath /= np.std(self.breath)
+
+    def stem(self, name):
+        if name not in self.stems:
+            self.stems[name] = np.zeros((2, self.N), dtype=np.float32)
+        return self.stems[name]
+
+    def T(self, bar, unit=0.0):
+        return (bar * self.BU + unit) * self.US
+
+    def chord_at(self, bar, unit):
+        chs = self.bar_chords[min(bar, self.nbars - 1)]
+        return chs[min(len(chs) - 1, int(unit * len(chs) / self.BU))]
+
+    def dyn(self, sec, frac):
+        g0, g1 = sec.get("dyn", (1.0, 1.0))
+        return g0 + (g1 - g0) * frac
+
+    # ----------------------------------------------------------------------- instruments
+    def ks(self, freq, ring, bright, pos, t60, rng):
+        a = 0.5 + 0.45 * bright
+        P = max(2, int(SR / freq - (1 - a)))
+        r = freq / (SR / (P + 1 - a))
+        n_out = int(ring * SR)
+        n_in = int(n_out * r) + P + 4
+        g = 10 ** (-3.0 * (P / SR) / t60)
+        exc = rng.standard_normal(P)
+        k = max(1, int((1 - bright) * 5) + 1)
+        exc = np.convolve(exc, np.ones(k) / k, "same")
+        exc = exc - 0.9 * np.roll(exc, max(1, int(pos * P)))
+        exc -= exc.mean()
+        exc /= np.abs(exc).max() + 1e-9
+        z = np.zeros(n_in + 1)
+        z[1:P + 1] = exc
+        for s in range(P, n_in, P):
+            e = min(s + P, n_in)
+            z[s + 1:e + 1] = g * (a * z[s + 1 - P:e + 1 - P] + (1 - a) * z[s - P:e - P])
+        y = z[1:]
+        return np.interp(np.arange(n_out) * r, np.arange(len(y)), y)
+
+    def pluck(self, inst, m, dur, vel):
+        var = int(self.rng.integers(3))
+        key = (inst, int(m), var)
+        if key not in self.cache:
+            rng = np.random.default_rng(hash(key) & 0xFFFFFFFF)
+            f = float(mtof(m))
+            if inst == "harp":
+                t60 = float(np.clip(5.5 * (220 / f) ** 0.5, 1.3, 7.0))
+                x = self.ks(f, min(t60 * 1.1, 7.0), 0.45, 0.17, t60, rng)
+                t = np.arange(len(x)) / SR
+                x = x + 0.35 * np.sin(2 * np.pi * f * t) * np.exp(-t / (t60 * 0.3)) * np.minimum(1, t / 0.004)
+            else:  # lute: two slightly detuned courses, brighter, shorter
+                t60 = float(np.clip(2.6 * (220 / f) ** 0.5, 0.9, 3.5))
+                ring = min(t60 * 1.1, 4.0)
+                x = self.ks(f, ring, 0.42, 0.13, t60, rng) + 0.8 * self.ks(f * 1.0016, ring, 0.38, 0.15, t60, rng)
+            self.cache[key] = x / (np.abs(x).max() + 1e-9)
+        x = self.cache[key].copy()
+        hold = dur * 2.0 + 0.4 if inst == "lute" else dur * 3 + 1.0
+        nh = int(hold * SR)
+        if nh < len(x):  # damp the string
+            nr = min(len(x) - nh, int(0.25 * SR))
+            x = x[:nh + nr]
+            x[nh:] *= np.linspace(1, 0, nr) ** 2
+        return x * vel
+
+    def vib(self, t, rate, depth, delay=0.25, rise=0.4):
+        return depth * np.sin(2 * np.pi * rate * t + self.rng.random() * 6.28) * np.clip((t - delay) / rise, 0, 1)
+
+    def flute(self, m, dur, vel, ocarina=False):
+        n_on = max(1, int(dur * SR))
+        env = adsr(n_on, 0.05 if ocarina else 0.08, 0.3, 0.85, 0.16, curve=2.0)
+        t = np.arange(len(env)) / SR
+        v = self.vib(t, 4.6 + 0.8 * self.rng.random(), 0.12 if not ocarina else 0.07)
+        semis = m + v - 0.12 * np.exp(-t / 0.04)
+        f = mtof(semis)
+        ph, _ = phase(f, self.rng)
+        f0 = float(mtof(m))
+        hs = (0.08, 0.03, 0.0) if ocarina else (0.34, 0.14, 0.06)
+        tone = np.sin(2 * np.pi * ph)
+        for k, hk in enumerate(hs, start=2):
+            if hk and f0 * k < 7000:
+                tone += hk * np.sin(2 * np.pi * k * ph)
+        tone *= 1 + 0.6 * v
+        o = int(self.rng.integers(0, len(self.breath) - len(t) - 1))
+        nz = self.breath[o:o + len(t)]
+        breath = nz * (0.55 + 0.45 * np.sin(2 * np.pi * ph)) * (0.1 if not ocarina else 0.07)
+        chiff = nz * 0.35 * np.exp(-t / 0.03)
+        return ((tone + breath) * env + chiff * np.minimum(1, t / 0.01) * (1 - np.exp(-t / 0.002))) * vel * 0.8
+
+    def horn(self, m, dur, vel):
+        n_on = max(1, int(dur * SR))
+        env = adsr(n_on, 0.16, 0.5, 0.82, 0.45, curve=2.0)
+        t = np.arange(len(env)) / SR
+        f0 = float(mtof(m))
+        bright = (0.9 + 1.6 * vel) * (0.45 + 0.55 * np.minimum(1, t / 0.25))
+        out = np.zeros(len(env))
+        for det in (-4, 5):  # two players
+            semis = m + det / 100 - 0.2 * np.exp(-t / 0.06) + self.vib(t, 4.8, 0.04, 0.4)
+            ph, _ = phase(mtof(semis), self.rng)
+            for k in range(1, 24):
+                if f0 * k > 4500:
+                    break
+                out += np.exp(-(k - 1) / bright) * k ** -0.15 * np.sin(2 * np.pi * k * ph)
+        return out / 4.0 * env * vel
+
+    def bowed(self, m, dur, vel, nv, spread, att, rel, vdepth, vdelay=0.3):
+        n_on = max(1, int(dur * SR))
+        env = adsr(n_on, att, 1.0, 0.9, rel, curve=1.5)
+        t = np.arange(len(env)) / SR
+        x = np.zeros(len(env))
+        for i in range(nv):
+            det = (i - (nv - 1) / 2) / max(1, (nv - 1) / 2) * spread if nv > 1 else 0.0
+            semis = m + det / 100 + self.vib(t, 4.4 + 1.2 * self.rng.random(), vdepth, vdelay)
+            x += saw(mtof(semis), self.rng)
+        return x / np.sqrt(nv) * env * vel
+
+    def choir_voice(self, m, dur, vel, att=0.6):
+        n_on = max(1, int(dur * SR))
+        env = adsr(n_on, att, 1.0, 0.92, 0.9, curve=1.5)
+        t = np.arange(len(env)) / SR
+        x = np.zeros(len(env))
+        for det in (-9, 0, 8):
+            semis = m + det / 100 + self.vib(t, 5.0 + 0.8 * self.rng.random(), 0.09, 0.15, 0.5)
+            semis += 0.03 * np.sin(2 * np.pi * (0.3 + self.rng.random() * 0.4) * t + self.rng.random() * 6)
+            x += saw(mtof(semis), self.rng)
+        return x / 1.7 * env * vel
+
+    def drone_voice(self, m, dur, vel):
+        n_on = max(1, int(dur * SR))
+        env = adsr(n_on, 3.0, 1.0, 1.0, 3.0, curve=1.0)
+        t = np.arange(len(env)) / SR
+        f = float(mtof(m))
+        x = (np.sin(2 * np.pi * f * t) + 0.6 * np.sin(2 * np.pi * (f + 0.35) * t + 1)
+             + 0.35 * np.sin(2 * np.pi * 2 * f * t * 1.0007) + 0.15 * np.sin(2 * np.pi * 3 * f * t))
+        x *= 1 + 0.15 * np.sin(2 * np.pi * 0.11 * t)
+        x += 0.25 * saw(mtof(m + 0.02 * np.sin(2 * np.pi * 0.2 * t)), self.rng)
+        return x / 2.0 * env * vel
+
+    def bell(self, inst, m, vel):
+        f = float(mtof(m))
+        n = int(3.0 * SR)
+        t = np.arange(n) / SR
+        if inst == "celesta":
+            parts = [(1.0, 1.0, 1.2), (2.0, 0.15, 0.45), (4.0, 0.3, 0.12)]
+        else:  # glockenspiel
+            parts = [(1.0, 1.0, 1.6), (2.76, 0.3, 0.5), (5.4, 0.12, 0.15)]
+        x = np.zeros(n)
+        for r, a, d in parts:
+            if f * r < 7200:
+                x += a * np.sin(2 * np.pi * f * r * t) * np.exp(-t / d)
+        return x * np.minimum(1, t / 0.0025) * vel
+
+    def perc_kit(self):
+        if "kit" in self.cache:
+            return self.cache["kit"]
+        rng = np.random.default_rng(3)
+        kit = {}
+        t = np.arange(int(0.8 * SR)) / SR
+        f = 70 + 45 * np.exp(-t / 0.03)
+        thump = filt(rng.standard_normal(len(t)), fir_lowpass(500)) * np.exp(-t / 0.035)
+        kit["dum"] = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.3) + 0.5 * thump
+        t = np.arange(int(0.25 * SR)) / SR
+        nz = filt(rng.standard_normal(len(t)), eq_curve([(500, -30), (1000, 0), (2600, 0), (5000, -20)], 255))
+        kit["tek"] = nz * np.exp(-t / 0.03) * 0.8 + 0.3 * np.sin(2 * np.pi * 360 * t) * np.exp(-t / 0.05)
+        t = np.arange(int(0.18 * SR)) / SR
+        nz = filt(rng.standard_normal(len(t)), eq_curve([(1500, -30), (3000, 0), (6000, 0), (8000, -18)], 255))
+        kit["shk"] = nz * np.minimum(1, t / 0.015) * np.exp(-t / 0.05)
+        for k in kit:
+            kit[k] = kit[k] / np.abs(kit[k]).max()
+        self.cache["kit"] = kit
+        return kit
+
+    def play_note(self, inst, m, dur, vel, t, pan, gain):
+        if inst in ("flute", "ocarina"):
+            x, st = self.flute(m, dur, vel, inst == "ocarina"), "flute"
+        elif inst == "horn":
+            x, st = self.horn(m, dur, vel), "horn"
+        elif inst == "cello":
+            x, st = self.bowed(m, dur, vel, 2, 7, 0.2, 0.5, 0.15), "cello"
+        elif inst == "strings_mel":
+            x, st = self.bowed(m, dur, vel, 4, 12, 0.22, 0.7, 0.1), "strings_mel"
+        elif inst == "choir_mel":
+            x, st = self.choir_voice(m, dur, vel, 0.25), "choir_mel"
+        elif inst in ("celesta", "glock"):
+            x, st = self.bell(inst, m, vel), "bells"
+        elif inst in ("harp", "lute"):
+            x, st = self.pluck(inst, m, dur, vel), inst
+        else:
+            raise ValueError(inst)
+        self.add(st, t, x, pan, gain)
+
+    # ----------------------------------------------------------------------- parts
+    def part_melody(self, sb, sec, p):
+        pos = p.get("at", 0) * self.BU + p.get("delay", 0)
+        tr = sec.get("tr", 0) + p.get("tr", 0) + 12 * p.get("oct", 0)
+        scale = [(self.s["key"] + d) % 12 for d in self.s["scale"]]
+        for th in p["play"]:
+            if isinstance(th, int):
+                pos += th * self.BU
+                continue
+            for m, d in parse_theme(self.s["themes"][th]):
+                if m is not None:
+                    b = sb + int(pos // self.BU)
+                    u = pos % self.BU
+                    m = m + tr
+                    vel = p.get("v", 0.7) * (1.0 if u % (self.BU // 2) == 0 else 0.9) * (0.92 + 0.12 * self.rng.random())
+                    g = p.get("g", 1.0) * self.dyn(sec, (b - sb) / sec["bars"])
+                    t = self.T(b, u) + self.rng.normal(0, 0.006)
+                    dur = d * self.US * p.get("legato", 0.96)
+                    if p.get("orn", 0) and d >= 3 and self.rng.random() < p["orn"]:
+                        up = next(k for k in (1, 2) if (m + k) % 12 in scale)
+                        self.play_note(p["inst"], m + up, 0.09, vel * 0.7, t - 0.09, p.get("pan", 0.0), g)
+                    if b < self.nbars:
+                        self.play_note(p["inst"], m, dur, vel, t, p.get("pan", 0.0), g)
+                pos += d
+
+    def chord_tone(self, ch, tok, base):
+        root = base + ((ch["root"] - base) % 12)
+        third = ch["ivs"][1]
+        fifth = ch["ivs"][2] if len(ch["ivs"]) > 2 else 7
+        return {"R": base + ((ch["bass"] - base) % 12), "5": root + fifth, "3": root + third, "o": root + 12,
+                "t": root + 12 + third, "f": root + 12 + fifth, "O": root + 24, "T": root + 24 + third}[tok]
+
+    def part_arp(self, sb, sec, p):
+        pat = p["pat"]
+        step = self.BU / len(pat)
+        for i in range(sec["bars"]):
+            b = sb + i
+            g = p.get("g", 1.0) * self.dyn(sec, i / sec["bars"])
+            hits = [k for k, c in enumerate(pat) if c != "."]
+            for j, k in enumerate(hits):
+                u = k * step
+                ch = self.chord_at(b, u)
+                m = self.chord_tone(ch, pat[k], p.get("base", 38))
+                nxt = hits[j + 1] * step if j + 1 < len(hits) else self.BU
+                vel = p.get("v", 0.5) * (1.0 if k == 0 else 0.75) * (0.85 + 0.25 * self.rng.random())
+                if b == self.nbars - 1 and j > 0:
+                    continue  # last bar: one long ringing note, then the final roll below
+                pan = -0.35 + 0.7 * (m - 36) / 48
+                self.play_note(p["inst"], m, (nxt - u) * self.US, vel, self.T(b, u) + self.rng.normal(0, 0.004), pan, g)
+            if b == self.nbars - 1:  # final rolled chord
+                ch = self.chord_at(b, 0)
+                for j, tok in enumerate("5ot"):
+                    self.play_note(p["inst"], self.chord_tone(ch, tok, p.get("base", 38)), 4.0, p.get("v", 0.5) * 0.8,
+                                   self.T(b, 0) + 0.09 * (j + 1), -0.2 + 0.2 * j, g)
+
+    def part_sparkle(self, sb, sec, p):
+        last = None
+        for i in range(sec["bars"]):
+            b = sb + i
+            for u in range(self.BU):
+                if self.rng.random() > p.get("density", 0.15):
+                    continue
+                ch = self.chord_at(b, u)
+                lo, hi = p.get("range", (79, 96))
+                tones = [n for n in range(lo, hi) if n % 12 in ch["pcs"] and n != last]
+                m = tones[int(self.rng.integers(len(tones)))]
+                last = m
+                self.play_note(p.get("bell", "celesta"), m, 0.5, p.get("v", 0.5) * (0.6 + 0.4 * self.rng.random()),
+                               self.T(b, u), self.rng.uniform(-0.6, 0.6), p.get("g", 1.0) * self.dyn(sec, i / sec["bars"]))
+
+    def part_perc(self, sb, sec, p):
+        kit = self.perc_kit()
+        for i in range(sec["bars"]):
+            b = sb + i
+            if b == self.nbars - 1 and not p.get("last", False):
+                continue
+            g = p.get("g", 1.0) * self.dyn(sec, i / sec["bars"])
+            for name, pat in p["pat"].items():
+                step = self.BU / len(pat)
+                for k, c in enumerate(pat):
+                    if c == ".":
+                        continue
+                    v = (1.0 if c.isupper() else 0.55) * (0.85 + 0.25 * self.rng.random())
+                    st = "perc_low" if name == "dum" else "perc_hi"
+                    pan = {"dum": -0.1, "tek": 0.25, "shk": 0.45}[name]
+                    self.add(st, self.T(b, k * step) + self.rng.normal(0, 0.005), kit[name], pan, v * g)
+
+    def render_pads(self):
+        """Sustained instruments (strings, choir, horns, cello roots, drone) across the whole song:
+        notes that continue into the next chord or section are tied, gain is automated per bar."""
+        for key, inst in PAD_INSTS.items():
+            gains = np.zeros(self.nbars + 1)
+            present = [None] * self.nbars
+            for sb, sec in self.secs:
+                for p in sec["parts"]:
+                    if p["inst"] == key:
+                        for i in range(sec["bars"]):
+                            present[sb + i] = p
+                            gains[sb + i] = p.get("g", 0.3) * self.dyn(sec, i / sec["bars"])
+            if not any(present):
+                continue
+            for b in range(self.nbars + 1):  # keep the level for release tails
+                if b > 0 and (b == self.nbars or present[b] is None):
+                    gains[b] = gains[b - 1]
+            self.auto[PAD_INSTS[key]] = gains
+            active = {}  # midi -> start time
+            prev = None
+
+            def flush(keep, t_end):
+                for m in list(active):
+                    if m not in keep:
+                        self.pad_note(key, m, active.pop(m), t_end)
+
+            for b in range(self.nbars):
+                p = present[b]
+                if p is None:
+                    flush(set(), self.T(b))
+                    prev = None
+                    continue
+                chs = self.bar_chords[b]
+                for ci, ch in enumerate(chs):
+                    t = self.T(b, ci * self.BU / len(chs))
+                    if key == "drone":
+                        v = [p.get("note", 40)]
+                    elif key == "cello_bass":
+                        lo = p.get("lo", 36)
+                        v = [lo + ((ch["bass"] - lo) % 12)]
+                    else:
+                        v = voice_chord(ch, prev, p.get("lo", 52), p.get("hi", 72))
+                        prev = v
+                    flush(set(v), t)
+                    for m in v:
+                        active.setdefault(m, t)
+            flush(set(), self.T(self.nbars) + self.bar * 1.5)
+
+    def pad_note(self, key, m, t0, t1):
+        dur = t1 - t0
+        if key == "strings":
+            x = self.bowed(m, dur, 0.8, 3, 11, 0.9, 1.2, 0.07, 0.5)
+            st, pans = "strings", (-0.5 + (m % 7) / 7.0)
+        elif key == "choir":
+            x, st, pans = self.choir_voice(m, dur, 0.8), "choir", (0.4 - (m % 5) / 5.0)
+        elif key == "horns":
+            x, st, pans = self.horn(m, dur, 0.45), "horn_pad", -0.3
+        elif key == "cello_bass":
+            x, st, pans = self.bowed(m, dur, 0.8, 2, 6, 0.5, 0.8, 0.08, 0.6), "cello_bass", 0.1
+        else:
+            x, st, pans = self.drone_voice(m, dur, 0.8), "drone", 0.0
+        self.add(st, t0, x, pans, 1.0)
+
+    # ----------------------------------------------------------------------- render + mix
+    def render(self):
+        for sb, sec in self.secs:
+            for p in sec["parts"]:
+                inst = p["inst"]
+                if inst in PAD_INSTS:
+                    continue
+                if inst == "perc":
+                    self.part_perc(sb, sec, p)
+                elif inst == "sparkle":
+                    self.part_sparkle(sb, sec, p)
+                elif "pat" in p:
+                    self.part_arp(sb, sec, p)
+                else:
+                    self.part_melody(sb, sec, p)
+        self.render_pads()
+        self.mix()
+
+    def mix(self):
+        s = self.s
+        out = np.zeros((2, self.N))
+        rev_in = np.zeros((2, self.N))
+        levels = dict(STEM_LEVEL)
+        levels.update(s.get("levels", {}))
+        for name in list(self.stems):
+            x = self.stems.pop(name).astype(np.float64)
+            eq, send = STEM_FX[name]
+            if name in ("choir", "choir_mel"):
+                h = formant_fir(s.get("choir_vowel", "ah") if name == "choir" else "ah")
+            else:
+                h = eq_curve(eq, 2047)
+            x = np.stack([filt(x[c], h) for c in range(2)])
+            if name in self.auto:
+                gb = self.auto[name]
+                x *= np.interp(np.arange(self.N) / SR, np.arange(len(gb)) * self.bar, gb)
+            x *= levels[name]
+            out += x
+            rev_in += x * send
+        rng = np.random.default_rng(5)
+        rt = s.get("rev_time", 3.4)
+        n = int(rt * 1.3 * SR)
+        t = np.arange(n) / SR
+        wet = np.zeros((2, self.N))
+        for c in range(2):
+            low = filt(rng.standard_normal(n), eq_curve([(100, -18), (250, 0), (1500, 0), (3500, -14), (7000, -40)], 511))
+            high = filt(rng.standard_normal(n), eq_curve([(500, -40), (1500, -6), (3000, 0), (6000, 0), (9000, -26)], 511))
+            ir = low * np.exp(-6.9 * t / rt) + 0.45 * high * np.exp(-6.9 * t / (0.4 * rt))
+            ir *= np.minimum(1, t / 0.07)
+            for _ in range(8):  # a few early reflections
+                k = int(rng.uniform(0.008, 0.07) * SR)
+                ir[k] += rng.uniform(0.15, 0.4) * np.sqrt(np.sum(ir[:4000] ** 2) / 4000) * 40 * rng.choice([-1, 1])
+            ir = np.concatenate([np.zeros(int(0.024 * SR)), ir])
+            ir /= np.sqrt(np.sum(ir ** 2))
+            wet[c] = fftconv(rev_in[c], ir)[:self.N]
+        out = out + wet * s.get("rev_gain", 0.55)
+        h = eq_curve(s.get("master_eq", AIR), 1025)  # a touch of air so the soft mix is not muffled
+        out = np.stack([filt(out[c], h) for c in range(2)])
+        out -= out.mean(axis=1, keepdims=True)
+        env = np.abs(out).max(axis=0)
+        last = np.nonzero(env > 1e-3 * env.max())[0][-1]
+        out = out[:, :min(self.N, last + int(0.3 * SR))]
+        fi = int(0.02 * SR)
+        out[:, :fi] *= np.linspace(0, 1, fi)
+        fo = int(4.0 * SR)
+        out[:, -fo:] *= np.linspace(1, 0, fo) ** 2
+        self.out = out
+
+
+def P(inst, **kw):
+    kw["inst"] = inst
+    return kw
+
+
+def _lantern_road():
+    harp = P("harp", pat="R5oto5", v=0.5)
+    harp2 = P("harp", pat="R5tofo", v=0.5)
+    return dict(
+        file="05_the_lantern_road", title="The Lantern Road", seed=55, bpm=63, beat_units=3, meter=6,
+        key=2, scale=[0, 2, 3, 5, 7, 9, 10], rev_time=3.4, rev_gain=0.5,
+        progs={
+            "intro1": "Dm C G/B Dm", "intro2": "Dm F C Am",
+            "A": "Dm C G/B Dm Dm F C Am Dm C G/B Dm Dm F C Dm",
+            "B": "F C G Dm F C G A F C G Dm F C G Dm",
+            "inter": "F C G Dm F C G A",
+            "bridge": "Bb F C Dm Bb F Gm A Bb F C Dm Bb F Gm A",
+            "outro": "Dm C G/B Dm Dm F Dm Dm",
+        },
+        themes={
+            "A1": "D5:3 F5:2 E5:1 | E5:2 D5:1 C5:3 | D5:2 B4:1 G4:2 A4:1 | A4:5 r:1 | D5:3 F5:2 G5:1 | A5:3 G5:2 F5:1 | E5:2 G5:1 E5:2 C5:1 | E5:3 r:1 A4:1 C5:1",
+            "A2": "D5:3 F5:2 E5:1 | E5:2 D5:1 C5:3 | D5:2 B4:1 G4:2 A4:1 | A4:5 r:1 | D5:3 F5:2 G5:1 | A5:3 G5:2 F5:1 | E5:2 D5:1 C5:2 E5:1 | D5:5 r:1",
+            "B1": "A4:3 C5:2 A4:1 | G4:3 E4:3 | D4:2 G4:1 B4:3 | A4:5 r:1 | A4:2 G4:1 F4:2 A4:1 | G4:2 E4:1 C4:3 | D4:2 E4:1 F4:2 G4:1 | E4:3 C#4:2 r:1",
+            "B2": "A4:3 C5:2 A4:1 | G4:3 E4:3 | D4:2 G4:1 B4:3 | A4:5 r:1 | A4:2 G4:1 F4:2 A4:1 | G4:2 E4:1 C4:3 | B4:2 C5:1 D5:2 E5:1 | D5:5 r:1",
+            "C": "D4:3 C4:2 Bb3:1 | A3:3 F3:3 | G3:2 A3:1 C4:3 | A3:5 r:1 | D4:3 F4:2 D4:1 | C4:3 A3:3 | Bb3:2 A3:1 G3:2 Bb3:1 | A3:5 r:1",
+            "Afrag": "D5:3 F5:2 E5:1 | E5:2 D5:1 C5:3 | D5:2 B4:1 G4:2 A4:1 | A4:6",
+        },
+        sections=[
+            dict(name="intro1", bars=4, prog="intro1", parts=[harp]),
+            dict(name="intro2", bars=4, prog="intro2", parts=[harp, P("strings", g=0.22, lo=50, hi=69),
+                                                              P("sparkle", density=0.1, v=0.45)]),
+            dict(name="A", bars=16, prog="A", parts=[P("flute", play=["A1", "A2"], v=0.72), harp,
+                                                    P("strings", g=0.26, lo=50, hi=69), P("cello_bass", g=0.3, lo=38)]),
+            dict(name="B", bars=16, prog="B", parts=[P("flute", play=["B1", "B2"], v=0.75, orn=0.2), harp2,
+                                                    P("strings", g=0.3, lo=52, hi=72), P("choir", g=0.18, lo=55, hi=72),
+                                                    P("cello_bass", g=0.3, lo=38),
+                                                    P("perc", pat={"dum": "D.....", "tek": "....t."}, g=0.35)]),
+            dict(name="A2", bars=16, prog="A", parts=[P("ocarina", play=["A1"], oct=-1, v=0.75),
+                                                     P("flute", play=[8, "A2"], v=0.7, orn=0.45),
+                                                     P("celesta", play=["A1", "A2"], delay=3, v=0.5, g=0.35, pan=0.4),
+                                                     harp, P("strings", g=0.28, lo=50, hi=69), P("cello_bass", g=0.3, lo=38),
+                                                     P("perc", pat={"dum": "D.....", "shk": "s.ss.s"}, g=0.3)]),
+            dict(name="interlude", bars=8, prog="inter", parts=[P("harp", pat="R5ofto", v=0.5),
+                                                               P("sparkle", density=0.22, v=0.45),
+                                                               P("choir", g=0.2, lo=55, hi=72), P("strings", g=0.18, lo=50, hi=69)]),
+            dict(name="bridge", bars=16, prog="bridge", parts=[P("cello", play=["C"], v=0.72, pan=0.15),
+                                                              P("flute", play=[8, "C"], tr=12, v=0.7, orn=0.3),
+                                                              harp, P("choir", g=0.24, lo=53, hi=70),
+                                                              P("strings", g=0.24, lo=50, hi=69)]),
+            dict(name="A3", bars=16, prog="A", dyn=(0.92, 1.0), parts=[
+                P("flute", play=["A1", "A2"], v=0.75, orn=0.35), P("strings_mel", play=["A1", "A2"], oct=-1, v=0.6, g=0.7),
+                harp2, P("choir", g=0.26, lo=55, hi=72), P("strings", g=0.26, lo=50, hi=67),
+                P("cello_bass", g=0.33, lo=38), P("perc", pat={"dum": "D..d..", "tek": "....t."}, g=0.35)]),
+            dict(name="outro", bars=8, prog="outro", dyn=(1.0, 0.6), parts=[
+                P("flute", play=["Afrag"], v=0.6), harp, P("strings", g=0.22, lo=50, hi=69),
+                P("cello_bass", g=0.26, lo=38), P("sparkle", density=0.08, v=0.4)]),
+        ],
+    )
+
+
+def _hollow():
+    return dict(
+        file="06_hollow_of_the_old_spells", title="Hollow of the Old Spells", seed=66, bpm=66, beat_units=2, meter=8,
+        key=4, scale=[0, 1, 3, 5, 7, 8, 10], rev_time=4.2, rev_gain=0.62, choir_vowel="oo",
+        levels={"bells": 0.5},
+        progs={
+            "intro": "Em F Em F Em Em", "A1": "Em F Em Dm C F Em Em", "A2": "Em F Em Dm Am F Dm|F Em",
+            "B": "Am C F Em Am C Dm E", "C": "C D Bm Em C D B7 Em", "outro": "Em F Em Dm Em Em",
+        },
+        themes={
+            "A1": "B4:4 C5:2 B4:2 | A4:4 C5:4 | B4:8 | A4:4 F4:2 G4:2 | E4:4 G4:4 | F4:2 G4:2 A4:4 | G4:4 F4:2 E4:2 | E4:6 r:2",
+            "A2": "B4:4 C5:2 B4:2 | A4:4 C5:4 | B4:8 | A4:4 F4:2 G4:2 | C5:4 B4:2 A4:2 | A4:6 C5:2 | D5:4 C5:4 | B4:6 r:2",
+            "B": "E5:1 A5:1 B5:1 C6:3 B5:1 A5:1 | G5:3 E5:1 G5:2 C6:2 | A5:1 G5:1 F5:2 C5:4 | B4:2 E5:2 G5:3 F5:1 | E5:1 A5:1 B5:1 C6:3 D6:1 E6:1 | D6:2 C6:1 B5:1 G5:4 | F5:2 A5:2 D6:2 C6:1 A5:1 | G#5:3 F5:1 E5:4",
+            "C": "E5:3 D5:1 C5:2 B4:2 | A4:4 F#4:4 | B4:3 A4:1 F#4:2 D4:2 | E4:6 r:2 | G4:2 A4:2 B4:2 C5:2 | D5:3 E5:1 F#5:4 | D#5:4 B4:2 A4:2 | G4:2 F#4:2 E4:4",
+            "frag": "B4:1 E5:1 F5:1 G5:3 F5:1 E5:1 | C5:4 A4:4 | r:8 | B4:1 E5:1 F5:1 G5:3 F5:1 E5:1 | B4:8",
+        },
+        sections=[
+            dict(name="intro", bars=6, prog="intro", dyn=(0.7, 1.0), parts=[
+                P("drone", note=40, g=0.5), P("choir", g=0.2, lo=52, hi=67), P("sparkle", density=0.07, v=0.45, range=(76, 93))]),
+            dict(name="A", bars=8, prog="A1", parts=[
+                P("choir_mel", play=["A1"], v=0.7, g=0.9), P("drone", note=40, g=0.45), P("strings", g=0.16, lo=48, hi=64),
+                P("sparkle", density=0.07, v=0.45, range=(76, 93))]),
+            dict(name="B", bars=8, prog="B", parts=[
+                P("celesta", play=["B"], v=0.6, pan=0.2), P("choir", g=0.24, lo=52, hi=67), P("drone", note=40, g=0.4),
+                P("harp", pat="R.......", v=0.45, base=36), P("perc", pat={"dum": "D.......d......."}, g=0.25)]),
+            dict(name="A2", bars=8, prog="A2", parts=[
+                P("cello", play=["A2"], oct=-1, v=0.72), P("celesta", play=["A2"], oct=1, delay=4, v=0.4, g=0.5, pan=-0.3),
+                P("choir", g=0.24, lo=52, hi=67), P("drone", note=40, g=0.4),
+                P("perc", pat={"dum": "D.......d......."}, g=0.25)]),
+            dict(name="bridge", bars=8, prog="C", parts=[
+                P("ocarina", play=["C"], v=0.7), P("strings", g=0.24, lo=48, hi=66), P("choir", g=0.2, lo=52, hi=67),
+                P("cello_bass", g=0.3, lo=36), P("harp", pat="R...5...", v=0.4, base=36)]),
+            dict(name="swell", bars=8, prog="A2", dyn=(0.85, 1.0), parts=[
+                P("choir_mel", play=["A2"], v=0.75, g=0.95), P("cello", play=["A2"], oct=-1, v=0.55, g=0.8),
+                P("strings", g=0.28, lo=48, hi=66), P("choir", g=0.22, lo=52, hi=67), P("drone", note=40, g=0.4),
+                P("sparkle", density=0.12, v=0.45, range=(76, 93)), P("perc", pat={"dum": "D.......d.....d."}, g=0.3)]),
+            dict(name="B2", bars=8, prog="B", parts=[
+                P("celesta", play=["B"], v=0.55, pan=0.2), P("ocarina", play=["B"], oct=-1, v=0.45, g=0.7),
+                P("choir", g=0.22, lo=52, hi=67), P("drone", note=40, g=0.4)]),
+            dict(name="outro", bars=6, prog="outro", dyn=(1.0, 0.5), parts=[
+                P("celesta", play=["frag"], v=0.5), P("drone", note=40, g=0.45), P("choir", g=0.2, lo=52, hi=67)]),
+        ],
+    )
+
+
+def _procession():
+    harp = P("harp", pat="R5o5to5o", v=0.42)
+    frame = P("perc", pat={"dum": "D.......d......."}, g=0.3)
+    return dict(
+        file="07_procession_to_the_peaks", title="Procession to the Peaks", seed=77, bpm=72, beat_units=2, meter=8,
+        key=10, scale=[0, 2, 4, 6, 7, 9, 10], rev_time=3.8, rev_gain=0.55, levels={"harp": 0.75},
+        progs={
+            "intro": "Bb C/Bb Bb C/Bb",
+            "A": "Bb C/Bb Bb C/Bb Eb F Gm F Bb C/Bb Bb C/Bb Ab Eb F Bb",
+            "B": "Gm Eb Bb F Gm Eb Ab F", "C": "Gm Eb Cm F Gm Eb Cm D", "outro": "Bb C/Bb Bb C/Bb Eb Bb",
+        },
+        themes={
+            "A1": "F4:3 Bb4:1 D5:4 | E5:3 D5:1 C5:4 | D5:2 F5:2 Bb4:3 C5:1 | E5:2 C5:2 G4:4 | G4:3 Bb4:1 Eb5:4 | F5:3 Eb5:1 D5:2 C5:2 | D5:3 C5:1 Bb4:2 G4:2 | F4:2 A4:2 C5:3 r:1",
+            "A2": "F4:3 Bb4:1 D5:4 | E5:3 D5:1 C5:4 | D5:2 F5:2 Bb4:3 C5:1 | E5:2 C5:2 G4:4 | Ab4:3 C5:1 Eb5:4 | G5:3 F5:1 Eb5:2 D5:2 | F5:3 Eb5:1 D5:2 C5:2 | Bb4:6 r:2",
+            "B": "D5:4 Bb4:2 G4:2 | G4:2 Bb4:2 Eb5:3 D5:1 | D5:4 F5:4 | C5:6 A4:2 | Bb4:2 D5:2 G5:4 | G5:3 F5:1 Eb5:2 Bb4:2 | C5:3 Eb5:1 Ab5:4 | F5:4 Eb5:2 C5:2",
+            "C": "Bb5:4 A5:2 G5:2 | G5:6 Bb5:2 | C6:3 Bb5:1 G5:2 Eb5:2 | F5:6 r:2 | D5:2 G5:2 Bb5:4 | Bb5:3 A5:1 G5:4 | G5:2 Eb5:2 C5:4 | A5:4 F#5:4",
+            "hint": "F4:3 Bb4:1 D5:4 | E5:3 D5:1 C5:4",
+        },
+        sections=[
+            dict(name="intro", bars=4, prog="intro", dyn=(0.75, 1.0), parts=[
+                P("horn", play=["hint"], v=0.45), P("choir", g=0.18, lo=53, hi=70), P("cello_bass", g=0.28, lo=34),
+                P("strings", g=0.18, lo=50, hi=67), P("perc", pat={"dum": "D..............."}, g=0.25)]),
+            dict(name="A", bars=16, prog="A", parts=[
+                P("horn", play=["A1", "A2"], v=0.6), P("strings", g=0.26, lo=50, hi=67), harp,
+                P("cello_bass", g=0.32, lo=34), frame]),
+            dict(name="B", bars=8, prog="B", parts=[
+                P("strings_mel", play=["B"], v=0.62), P("horns", g=0.16, lo=50, hi=65), P("choir", g=0.22, lo=53, hi=70),
+                harp, P("cello_bass", g=0.3, lo=34), P("perc", pat={"dum": "D..............."}, g=0.25)]),
+            dict(name="bridge", bars=8, prog="C", parts=[
+                P("flute", play=["C"], oct=-1, v=0.68, orn=0.3), P("harp", pat="R5otfto5", v=0.42),
+                P("choir", g=0.22, lo=53, hi=70), P("strings", g=0.22, lo=50, hi=67), P("cello_bass", g=0.24, lo=34)]),
+            dict(name="A2", bars=16, prog="A", dyn=(0.88, 1.0), parts=[
+                P("strings_mel", play=["A1"], v=0.62), P("horns", g=0.15, lo=50, hi=65),
+                P("horn", play=[8, "A2"], v=0.62), P("strings_mel", play=[8, "A2"], oct=-1, v=0.42, g=0.8),
+                P("choir", g=0.24, lo=53, hi=70), harp, P("cello_bass", g=0.33, lo=34), frame,
+                P("sparkle", bell="glock", density=0.08, v=0.4, range=(77, 91))]),
+            dict(name="B2", bars=8, prog="B", parts=[
+                P("horn", play=["B"], oct=-1, v=0.6), P("celesta", play=["B"], delay=2, v=0.4, g=0.45, pan=0.35),
+                P("strings", g=0.26, lo=50, hi=67), harp, P("cello_bass", g=0.3, lo=34), frame]),
+            dict(name="outro", bars=6, prog="outro", dyn=(1.0, 0.55), parts=[
+                P("horn", play=["hint"], v=0.45), harp, P("strings", g=0.22, lo=50, hi=67), P("choir", g=0.18, lo=53, hi=70),
+                P("cello_bass", g=0.28, lo=34)]),
+        ],
+    )
+
+
+def _embers():
+    pick = P("lute", pat="Rotf5oto", v=0.5, base=40)
+    light = P("lute", pat="R.o.5.t.", v=0.42, base=40)
+    return dict(
+        file="08_embers_under_snow", title="Embers Under Snow", seed=88, bpm=64, beat_units=2, meter=8,
+        key=9, scale=[0, 2, 3, 5, 7, 8, 10], rev_time=3.0, rev_gain=0.45,
+        master_eq=[(1500, 0), (3500, 1), (7000, 2), (10000, 0), (14000, -12)],
+        progs={
+            "intro": "Am F C E", "A1": "Am F C G Am F Dm E", "A2": "Am F C G Am F Dm|E Am",
+            "B": "F C G Am F C Dm E", "C": "F G Em Am Dm G C E", "outro": "Am F Am Am",
+        },
+        themes={
+            "A1": "A4:2 C5:2 E5:3 D5:1 | C5:4 A4:2 C5:2 | G4:3 E4:1 G4:2 C5:2 | D5:2 B4:2 G4:4 | A4:2 C5:2 E5:3 F5:1 | A5:3 G5:1 F5:2 E5:2 | D5:3 F5:1 E5:2 D5:2 | E5:2 B4:2 G#4:3 r:1",
+            "A2": "A4:2 C5:2 E5:3 D5:1 | C5:4 A4:2 C5:2 | G4:3 E4:1 G4:2 C5:2 | D5:2 B4:2 G4:4 | A4:2 C5:2 E5:3 F5:1 | A5:3 G5:1 F5:2 E5:2 | F5:2 D5:2 B4:2 G#4:2 | A4:6 r:2",
+            "B": "A4:4 C5:2 F5:2 | E5:4 D5:2 C5:2 | D5:3 B4:1 G4:4 | C5:2 B4:2 A4:4 | A4:2 C5:2 F5:3 G5:1 | E5:4 G5:4 | F5:3 E5:1 D5:2 C5:2 | B4:6 r:2",
+            "C1": "A3:3 C4:1 F4:4 | G4:3 F4:1 D4:4 | E4:2 G4:2 B4:3 A4:1 | A4:6 r:2",
+            "C2": "F5:3 E5:1 D5:2 A4:2 | B4:2 D5:2 G5:4 | E5:3 D5:1 C5:2 G4:2 | G#4:4 B4:2 E5:2",
+            "frag": "A4:2 C5:2 E5:3 D5:1 | C5:4 A4:2 C5:2 | r:8 | A4:8",
+        },
+        sections=[
+            dict(name="intro", bars=4, prog="intro", parts=[pick]),
+            dict(name="A", bars=8, prog="A1", parts=[P("lute", play=["A1"], v=0.75, pan=0.1), light]),
+            dict(name="A2", bars=8, prog="A2", parts=[P("cello", play=["A2"], oct=-1, v=0.72, pan=0.2), pick]),
+            dict(name="B", bars=8, prog="B", parts=[P("cello", play=["B"], oct=-1, v=0.72, pan=0.2), pick]),
+            dict(name="B2", bars=8, prog="B", parts=[P("lute", play=["B"], v=0.75, pan=0.1), light,
+                                                    P("cello_bass", g=0.32, lo=33), P("strings", g=0.15, lo=52, hi=69)]),
+            dict(name="bridge", bars=8, prog="C", parts=[P("cello", play=["C1"], v=0.72, pan=0.2),
+                                                        P("lute", play=[4, "C2"], v=0.75, pan=0.1), light,
+                                                        P("strings", g=0.22, lo=52, hi=69)]),
+            dict(name="A3", bars=8, prog="A2", dyn=(0.9, 1.0), parts=[
+                P("cello", play=["A2"], oct=-1, v=0.66, pan=0.2), P("strings_mel", play=["A2"], v=0.45, g=0.85),
+                P("strings", g=0.22, lo=52, hi=69), pick]),
+            dict(name="outro", bars=4, prog="outro", dyn=(1.0, 0.6), parts=[
+                P("lute", play=["frag"], v=0.65), light, P("cello_bass", g=0.28, lo=33), P("strings", g=0.15, lo=52, hi=69)]),
+        ],
+    )
+
+
+FANTASY = [_lantern_road(), _hollow(), _procession(), _embers()]
+ALL_SONGS = SONGS + FANTASY  # tracks 1-4: the original set, 5-8: the calm fantasy set
+
+
+def check_themes(spec):
+    """Every theme must fill whole bars."""
+    for name, th in spec["themes"].items():
+        units = sum(d for _, d in parse_theme(th))
+        assert units % spec["meter"] == 0, (spec["title"], name, units)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    pick = [int(a) for a in sys.argv[1:]] or list(range(1, len(SONGS) + 1))
+    args = sys.argv[1:]
+    pick = []
+    while args:
+        a = args.pop(0)
+        if a == "--set":
+            which = args.pop(0)
+            pick += {"original": [1, 2, 3, 4], "fantasy": [5, 6, 7, 8]}[which]
+        else:
+            pick.append(int(a))
+    pick = pick or list(range(1, len(ALL_SONGS) + 1))
     for n in pick:
-        spec = SONGS[n - 1]
-        for sec in spec["sections"]:  # "a b c" strings are motif plans too
-            for key in ("bell", "lead"):
-                if isinstance(sec.get(key), str) and sec[key] != "counter":
-                    sec[key] = sec[key].split()
-        song = Song(spec)
-        song.render()
-        wav = os.path.join(OUT, spec["file"] + ".wav")
-        lufs, peak = master(song.out, wav)
+        spec = ALL_SONGS[n - 1]
+        if n > len(SONGS):
+            check_themes(spec)
+            song = FantasySong(spec)
+            song.render()
+            wav = os.path.join(OUT, spec["file"] + ".wav")
+            lufs, peak = master_calm(song.out, wav)
+        else:
+            for sec in spec["sections"]:  # "a b c" strings are motif plans too
+                for key in ("bell", "lead"):
+                    if isinstance(sec.get(key), str) and sec[key] != "counter":
+                        sec[key] = sec[key].split()
+            song = Song(spec)
+            song.render()
+            wav = os.path.join(OUT, spec["file"] + ".wav")
+            lufs, peak = master(song.out, wav)
         ogg = os.path.join(OUT, spec["file"] + ".ogg")
         subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", wav, "-c:a", "libvorbis", "-q:a", "4",
                         "-metadata", "title=" + spec["title"], "-metadata", "artist=Hushward", ogg], check=True)
         os.remove(wav)
-        print("%-26s %5.1f s  %.1f LUFS  peak %.2f  %.1f MB" % (
+        print("%-28s %5.1f s  %.1f LUFS  peak %.2f  %.1f MB" % (
             spec["title"], song.out.shape[1] / SR, lufs or 0, peak, os.path.getsize(ogg) / 1e6))
 
 
