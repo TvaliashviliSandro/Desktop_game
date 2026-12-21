@@ -68,6 +68,11 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~21:00 UTC: user asked for 9 more songs (away until tomorrow)
+- Favourite is #8 "Embers Under Snow" (taverny + mystical); 5-7 also liked. Music agent is composing tracks 09-17
+  in that style; rotation becomes 05-17 (02 out, 04 victory only). Previews 1-8 deleted; full songs go in
+  media/music/*.mp3 for listening. When it reports: check, commit, release, then go on with Tier 2 backlog.
+
 ### 2026-12-21 ~20:45 UTC: calm fantasy music + save & continue, released
 - User: Shift/Ctrl fly keys (done earlier, released). Loved the music; wants fantasy and calm, not "Mario Kart".
   Music agent: 4 calm fantasy songs (05-08); rotation = 02 + 05-08; 01/03 retired; 04 victory only; -3 dB.
