@@ -68,6 +68,13 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~17:30 UTC: BACKLOG.md written (brainstorm only)
+User asked for a brainstorm first and NO building yet ("when the % resets, create a game I can
+test"). hushward/BACKLOG.md lists 12 Tier-1, 17 Tier-2, 17 Tier-3 ideas + tech debt, each with an
+ID, effort and how. HOURLY CHECK-INS: do NOT implement backlog items until the user says go; until
+then only fix bugs the user reports. When they say go: start with "Suggested first build" in
+BACKLOG.md, every feature behind scripts/features.gd + Settings > Experimental toggle.
+
 ### 2026-12-21 ~15:40 UTC: user feedback
 - Avalanches no longer come from edits: Dangers._update_avalanches, every 60-100 s (difficulty
   scaled) from region 1 up, 4 s warning, boulders 14-22 m uphill of the group. --test-avalanche.
