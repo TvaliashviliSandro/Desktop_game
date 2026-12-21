@@ -14,7 +14,7 @@ Keys
   [ and ] ........... tool size
   W A S D ........... move the camera      Q / E rotate
   F ................. follow the pilgrims
-  Enter ............. begin     R ... restart after game over     Esc ... quit
+  Enter ............. begin     R ... restart after game over     Esc ... pause menu (controls, graphics quality, restart, quit)
 
 Every change costs Echo (the blue bar). Pilgrims reaching a beacon give Echo back.
 A "?" above a pilgrim means they cannot find a way: open one for them.

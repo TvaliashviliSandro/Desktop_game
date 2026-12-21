@@ -75,6 +75,10 @@ func _ready() -> void:
 	audio.game = self
 	add_child(audio)
 
+	var pm := PauseMenu.new()
+	pm.game = self
+	add_child(pm)
+
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -116,7 +120,7 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 1.3
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.25
 	env.glow_enabled = true
@@ -129,6 +133,15 @@ func _build_environment() -> void:
 	env.fog_aerial_perspective = 0.6
 	env.fog_sky_affect = 0.4
 	env.volumetric_fog_enabled = not _args.has("lowfx")
+	if _args.has("test-pause"):
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			for c in get_children():
+				if c is PauseMenu:
+					c.toggle()
+			get_tree().create_timer(2.0, true).timeout.connect(func() -> void:
+				get_viewport().get_texture().get_image().save_png(str(_args["shot"]))
+				print("SHOT saved (pause menu)")
+				get_tree().quit()))
 	env.volumetric_fog_density = 0.006
 	env.volumetric_fog_albedo = Color(0.6, 0.65, 0.8)
 	env.volumetric_fog_length = 96.0
@@ -149,6 +162,14 @@ func _build_environment() -> void:
 	sun.rotation = Vector3(deg_to_rad(-28), deg_to_rad(140), 0)
 	sun.light_volumetric_fog_energy = 0.6
 	add_child(sun)
+	# Faint, shadowless sky-fill from the opposite side: shadowed rock stays readable, not black.
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color(0.45, 0.52, 0.75)
+	fill.light_energy = 0.4
+	fill.shadow_enabled = false
+	fill.light_specular = 0.0
+	fill.rotation = Vector3(deg_to_rad(-50), deg_to_rad(-40), 0)
+	add_child(fill)
 
 
 func _process(delta: float) -> void:
@@ -184,6 +205,16 @@ func _process(delta: float) -> void:
 		current_beacon.light()
 		spirit.following = false
 		spirit.focus = current_beacon.global_position
+	if _args.has("test-tunnel") and _world_ready and _frame == 20:
+		echo = 200.0
+		var a := _spawn_point + Vector3(0, -0.2, 0)
+		var dir := (current_beacon.global_position - a)
+		dir.y = 0
+		var b := a + dir.normalized() * 18.0
+		b.y = a.y - 4.0  # down into the hillside, so it really is a tunnel
+		print("TEST tunnel ok=%s from %s to %s" % [spirit.do_tunnel(a, b), a, b])
+		spirit.following = false
+		spirit.focus = a.lerp(b, 0.3)
 	if _args.has("test-boulder") and _world_ready:
 		_test_boulder()
 	if _args.has("trace") and _frame % 30 == 0 and _world_ready:
@@ -453,8 +484,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if game_over:
 					get_tree().reload_current_scene()
-			KEY_ESCAPE:
-				get_tree().quit()
 
 
 # ---------------------------------------------------------------- test/screenshot harness

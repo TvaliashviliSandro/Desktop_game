@@ -72,6 +72,13 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 01:40 UTC check-in
+- Pause menu on Esc (controls help, Graphics High/Low, Restart, Quit); Esc no longer quits instantly.
+- Readability: cool shadowless fill light + ambient 1.3 so shadowed slopes are not pure black.
+- Tunnel tool checked rendered (--test-tunnel): shots/v7_tunnel.png.
+- NEXT: ozz-animation stretch (GDExtension wrapping ozz runtime) OR richer pilgrim behaviours;
+  trails (worn paths) are still unimplemented in code (shader supports trail_map).
+
 ### 2026-12-21 02:00 UTC
 - M8 audio: tools/make_audio.py synthesises everything (8 pilgrim voices on a D minor pentatonic chord,
   wind, bell, rumble, grind, quiet). scripts/audio.gd: a voice per living pilgrim, Song bus low-passed
