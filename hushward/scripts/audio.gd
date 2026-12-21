@@ -12,6 +12,18 @@ var wind: AudioStreamPlayer
 var lowpass: AudioEffectLowPassFilter
 var song_bus := -1
 var _sfx_pool: Array[AudioStreamPlayer] = []
+var _wind_base := -14.0
+
+
+## Each region sings in its own key and has its own wind.
+func set_region(i: int) -> void:
+	var pitches := [1.0, 0.8909, 1.1225, 0.9439]  # D, B (down 2 semitones), E (up 2), C#
+	var winds := [-14.0, -11.0, -8.0, -10.0]
+	var p: float = pitches[i % pitches.size()]
+	var tw := create_tween().set_parallel(true)
+	for v in voices:
+		tw.tween_property(v, "pitch_scale", p, 6.0)
+	_wind_base = winds[i % winds.size()]
 
 
 func _ready() -> void:
@@ -87,4 +99,4 @@ func _process(delta: float) -> void:
 	var closeness := clampf(1.0 - gap / 10.0, 0.0, 1.0)
 	lowpass.cutoff_hz = lerpf(lowpass.cutoff_hz, lerpf(12000.0, 350.0, closeness), clampf(delta * 2.0, 0, 1))
 	AudioServer.set_bus_volume_db(song_bus, lerpf(0.0, -30.0, clampf(1.0 - gap / 2.0, 0.0, 1.0)))
-	wind.volume_db = lerpf(-14.0, -26.0, closeness)
+	wind.volume_db = lerpf(_wind_base, -26.0, closeness)

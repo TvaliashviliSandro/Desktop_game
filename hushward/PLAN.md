@@ -82,6 +82,8 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 - 13:02 check-in: region card verified (shots/v24_region.png). Name/role labels now show only for
   the pilgrim under the cursor (main.hovered_pilgrim) - they cluttered when the group bunched up.
   Waiting for the user to choose the next expansion (more dangers vs more tools/powers).
+- 14:02 check-in: each region shifts the pilgrims' chord to its own key (audio.set_region) and
+  raises the wind. Still waiting on the expansion choice.
 
 ### 2026-12-21 ~10:30 UTC: second playtest feedback
 User: game works; Raise/Carve make pointy shapes (played almost only with Bridge/Tunnel); Echo drained

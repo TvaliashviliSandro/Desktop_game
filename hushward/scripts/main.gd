@@ -729,6 +729,8 @@ func _update_region(beacon_index: int) -> void:
 		hm.set_shader_parameter("edge_color", reg[5])
 	if weather and weather.snow:
 		weather.snow.amount = int(2600 * float(reg[6]))
+	if audio:
+		audio.set_region(r)
 
 
 func _gather_strays(n: int) -> void:
