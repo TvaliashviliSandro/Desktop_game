@@ -68,6 +68,14 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~19:25 UTC: user requests (dock, music, camera, speed) + tutorial, released
+- extras/tutorial.gd (T1-04), extras/buttons.gd (left mouse dock), spirit.gd free camera (R/C, PgUp/PgDn,
+  stops at ground) + click a pilgrim to follow; camera real-time at 2x/3x; Echo regen x time_scale.
+- Soundtrack (music subagent): tools/make_music.py -> assets/music/*.ogg (4 songs, 3:24-3:48), audio.gd playlist,
+  Music slider in Settings. Music confirmed inside exported exe. Nobody has listened yet: ask the user.
+- Bot sims seeds 1/2/3: 0 errors. Windows build pushed (windows-build cc978fe).
+- Next: T1-05 save & continue, Tier 2 items, user feedback on music.
+
 ### 2026-12-21 ~18:30 UTC: backlog build, batch 1 (3 subagents + main)
 Built and integrated: features.gd + scripts/extras/ auto-loader; T1-01 walk view, T1-02 click to
 jump, T1-03 game speed, T1-06 Stairs (7), T1-07 Flatten (8), T1-08 brush cost preview, T1-09
