@@ -299,6 +299,17 @@ func _process(delta: float) -> void:
 			print("TEST after 12 s: hush=%.1f surging=%s storm=%.2f fog=%.4f ledges=%d" % [hush.level, hush.is_surging(), dangers.storm, env.fog_density, dangers.ledges.size()])
 		if _frame == 30 + 60 * 30:
 			print("TEST after 30 s: hush=%.1f storm=%.2f" % [hush.level, dangers.storm])
+	if _args.has("test-undo") and _world_ready:
+		if _frame == 30:
+			echo = 100.0
+			var a := _spawn_point + Vector3(2, 0, -2)
+			var b := a + Vector3(0, 0, -14)
+			set_meta("probe", Vector3i((a.lerp(b, 0.5) + Vector3(0, 1.45, 0)).floor()))
+			set_meta("before", world.tool.get_voxel_f(get_meta("probe")))
+			spirit.do_tunnel(a, b)
+			print("TEST tunnel: sdf %.2f -> %.2f echo=%.1f" % [get_meta("before"), world.tool.get_voxel_f(get_meta("probe")), echo])
+			spirit.undo_last()
+			print("TEST undo: sdf now %.2f echo=%.1f" % [world.tool.get_voxel_f(get_meta("probe")), echo])
 	if _args.has("test-halt") and _world_ready:
 		if _frame == 120:
 			toggle_halt()

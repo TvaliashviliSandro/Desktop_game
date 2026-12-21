@@ -39,6 +39,7 @@ var cursor_glow: OmniLight3D
 var preview: MeshInstance3D
 var preview_mat: StandardMaterial3D
 var cost_label: Label3D
+var _undo: Array[Dictionary] = []  # last Bridge/Tunnel edits: {origin, buf, cost}
 var _hit := false
 var _hit_pos := Vector3.ZERO
 var _hit_normal := Vector3.UP
@@ -189,6 +190,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_BRACKETLEFT: radius = maxf(1.5, radius - 0.5)
 			KEY_BRACKETRIGHT: radius = minf(6.0, radius + 0.5)
 			KEY_F: following = true
+			KEY_Z:
+				if k.ctrl_pressed:
+					undo_last()
 
 
 func _process(delta: float) -> void:
@@ -361,6 +365,7 @@ func _do_bridge(a: Vector3, b: Vector3) -> void:
 		return
 	if not game.spend_echo(length * TOOL_COST[Tool.BRIDGE]):
 		return
+	_snapshot(a, b, length * TOOL_COST[Tool.BRIDGE])
 	var vt: VoxelToolTerrain = game.world.tool
 	vt.sdf_scale = 0.5
 	var n := maxi(3, int(length / 1.0))
@@ -391,6 +396,30 @@ func _bridge_point(a: Vector3, b: Vector3, t: float) -> Vector3:
 	return a.lerp(b, t) + Vector3(0, sin(t * PI) * a.distance_to(b) * 0.04, 0)
 
 
+## Remember the ground a Bridge/Tunnel is about to change, so Ctrl+Z can put it back.
+func _snapshot(a: Vector3, b: Vector3, cost: float) -> void:
+	var box := AABB(a, Vector3.ZERO).expand(b).grow(4.0)
+	var origin := Vector3i(box.position.floor())
+	var size := Vector3i(box.size.ceil()) + Vector3i.ONE
+	var buf := VoxelBuffer.new()
+	buf.create(size.x, size.y, size.z)
+	game.world.tool.copy(origin, buf, 1 << WorldTerrain.CHANNEL_SDF)
+	_undo.append({"origin": origin, "buf": buf, "cost": cost, "center": box.get_center(), "r": box.size.length() * 0.5})
+	if _undo.size() > 5:
+		_undo.pop_front()
+
+
+func undo_last() -> void:
+	if _undo.is_empty():
+		game.hud.message("Nothing to undo.", 1.5)
+		return
+	var u: Dictionary = _undo.pop_back()
+	game.world.tool.paste(u.origin, u.buf, 1 << WorldTerrain.CHANNEL_SDF)
+	game.echo = minf(game.echo_max, game.echo + float(u.cost))
+	game.on_terrain_edited(u.center, u.r)
+	game.hud.message("Undone. %d Echo returned." % int(u.cost), 2.0)
+
+
 ## Tunnel: a smooth walkable corridor carved from a to b (max ~28 degrees so pilgrims can climb it).
 func do_tunnel(a: Vector3, b: Vector3) -> bool:
 	var flat := Vector2(b.x - a.x, b.z - a.z).length()
@@ -401,6 +430,7 @@ func do_tunnel(a: Vector3, b: Vector3) -> bool:
 	var length := a.distance_to(b)
 	if not game.spend_echo(length * TOOL_COST[Tool.TUNNEL]):
 		return false
+	_snapshot(a, b, length * TOOL_COST[Tool.TUNNEL])
 	var vt: VoxelToolTerrain = game.world.tool
 	vt.sdf_scale = 0.5
 	var n := maxi(3, int(length / 1.5))
