@@ -17,6 +17,7 @@ var distance := 46.0
 var tool := Tool.CARVE
 var radius := 2.5
 var following := true
+var sensitivity := 1.0  # set from the pause menu settings
 
 var cursor: MeshInstance3D
 var cursor_mat: StandardMaterial3D
@@ -80,8 +81,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				bridge_line.visible = false
 	elif event is InputEventMouseMotion and _orbiting:
 		var mm := event as InputEventMouseMotion
-		yaw -= mm.relative.x * 0.005
-		pitch = clampf(pitch - mm.relative.y * 0.004, -1.45, -0.12)
+		yaw -= mm.relative.x * 0.005 * sensitivity
+		pitch = clampf(pitch - mm.relative.y * 0.004 * sensitivity, -1.45, -0.12)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
 		match k.keycode:

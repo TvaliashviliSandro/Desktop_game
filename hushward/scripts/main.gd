@@ -89,6 +89,7 @@ func _ready() -> void:
 	var pm := PauseMenu.new()
 	pm.game = self
 	add_child(pm)
+	pm.load_settings.call_deferred()
 
 	hud = Hud.new()
 	hud.game = self

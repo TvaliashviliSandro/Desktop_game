@@ -6,6 +6,10 @@ var game: Node
 var panel: PanelContainer
 var quality_btn: Button
 var high_quality := true
+const SETTINGS := "user://hushward_settings.cfg"
+var fullscreen_btn: Button
+var volume: HSlider
+var sens: HSlider
 
 
 func _ready() -> void:
@@ -40,10 +44,75 @@ func _ready() -> void:
 	box.add_child(_button("Resume", toggle))
 	quality_btn = _button("Graphics: High", _toggle_quality)
 	box.add_child(quality_btn)
+	fullscreen_btn = _button("Fullscreen: Off   (F11)", toggle_fullscreen)
+	box.add_child(fullscreen_btn)
+	volume = _slider(box, "Volume", 0.0, 1.0, 0.8)
+	volume.value_changed.connect(func(v: float) -> void:
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
+		_save())
+	sens = _slider(box, "Camera sensitivity", 0.3, 2.5, 1.0)
+	sens.value_changed.connect(func(v: float) -> void:
+		game.spirit.sensitivity = v
+		_save())
 	box.add_child(_button("Restart", func() -> void:
 		get_tree().paused = false
 		get_tree().reload_current_scene()))
 	box.add_child(_button("Quit", func() -> void: get_tree().quit()))
+
+
+func _slider(box: VBoxContainer, text: String, lo: float, hi: float, val: float) -> HSlider:
+	var row := HBoxContainer.new()
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(170, 0)
+	l.add_theme_font_size_override("font_size", 16)
+	row.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = lo
+	sl.max_value = hi
+	sl.step = 0.05
+	sl.value = val
+	sl.custom_minimum_size = Vector2(150, 30)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sl)
+	box.add_child(row)
+	return sl
+
+
+func toggle_fullscreen() -> void:
+	var fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fs else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_refresh_labels()
+	_save()
+
+
+func _refresh_labels() -> void:
+	var fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	fullscreen_btn.text = "Fullscreen: On   (F11)" if fs else "Fullscreen: Off   (F11)"
+
+
+func _save() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("s", "volume", volume.value)
+	cf.set_value("s", "sensitivity", sens.value)
+	cf.set_value("s", "high_quality", high_quality)
+	cf.set_value("s", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
+	cf.save(SETTINGS)
+
+
+func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) != OK:
+		return
+	volume.value = cf.get_value("s", "volume", 0.8)
+	sens.value = cf.get_value("s", "sensitivity", 1.0)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume.value, 0.0001)))
+	game.spirit.sensitivity = sens.value
+	if not bool(cf.get_value("s", "high_quality", true)):
+		_toggle_quality()
+	if bool(cf.get_value("s", "fullscreen", false)) and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_refresh_labels()
 
 
 func _button(text: String, cb: Callable) -> Button:
@@ -72,9 +141,15 @@ func _toggle_quality() -> void:
 	env.glow_enabled = high_quality
 	game.sun.directional_shadow_max_distance = 220.0 if high_quality else 90.0
 	game.get_viewport().scaling_3d_scale = 1.0 if high_quality else 0.75
+	if volume:
+		_save()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_F11:
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_ESCAPE:
 		toggle()
 		get_viewport().set_input_as_handled()

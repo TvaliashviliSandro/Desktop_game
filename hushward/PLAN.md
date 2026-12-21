@@ -62,7 +62,7 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 - [x] M6 Effects: Effekseer GDExtension built and used
 - [x] M7 Animation (ozz-animation GDExtension): procedural pilgrims; ozz-animation stretch
 - [x] M8 Audio, UI, menus, Windows build, clips (Linux export: not packaged yet)
-- [ ] M9 Polish: onboarding hints (done 06:40), real-Windows test (needs the user), settings menu,
+- [ ] M9 Polish: onboarding hints (done 06:40), real-Windows test (needs the user), settings menu (done 07:40),
       Linux package, more pilgrim behaviours, more beacon variety
 
 ## Status log
@@ -96,6 +96,8 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
 ### 2026-12-21 06:40 UTC check-in
 - One-time contextual hints (hud.tip): stuck -> Tunnel/Bridge, "!" -> Raise, first shade -> Carve under
   it, out of Echo, first beacon lit. shots/v12_hint.png. Milestone checklist updated.
+- 07:40: Settings in the pause menu: fullscreen (also F11), volume, camera sensitivity, graphics;
+  saved to user://hushward_settings.cfg and applied at start.
 - Tip for renders: use `--fixed-fps 30` with xvfb so timers follow game time (lavapipe runs ~3 fps).
 - NEXT: richer pilgrim behaviours (leader/follower, carrying the weak, singing to keep fear down),
   difficulty ramp across beacons, a 30-60 s trailer clip (movie mode) for the repo README.
