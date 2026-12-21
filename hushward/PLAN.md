@@ -97,6 +97,10 @@ route; pilgrims ("wizards") didn't look good. Fixes:
   Also: cursor decal no longer has a white emission texture (it lit the whole box as a big blob);
   snowflakes 7 cm with proximity/distance fade (were big white balls near the lens).
   RE-BAKE the .bin whenever the C++ clips change.
+- OPEN (12:02): waiting for the user's bottom-right status line. If "effects MISSING" or
+  "far terrain MISSING" too, the Windows DLLs fail to load in general on their PC: ask for
+  %APPDATA%\Godot\app_userdata\Hushward\logs\godot.log (it has the LoadLibrary error) and fix the
+  build (e.g. MSVC-compatible runtime, -static, or a different godot-cpp), rather than guessing.
 - Weather (scripts/weather.gd): CPU-particle snowfall around the camera + mist wisps on the Hush
   (GPUParticles did not draw under lavapipe; CPU particles are reliable everywhere).
 
