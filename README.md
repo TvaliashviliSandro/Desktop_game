@@ -1,2 +1,39 @@
-# Desktop_game
-Desktop_game
+# Hushward
+
+**You are the mountain.** Small lantern-bearing pilgrims climb an endless mountain range toward stone beacons while *the Hush*, a silent, light-eating fog, rises from the valleys. You can't move them. You can only reshape the world: carve, raise, bridge, tunnel, loosen boulders, and throw off the shades that crawl up out of the Hush.
+
+- **Play it (Windows):** [Hushward-windows.zip](https://github.com/TvaliashviliSandro/Desktop_game/blob/windows-build/Hushward-windows.zip). Click *Download*, unzip, double-click `Hushward.exe`. Controls are in `HOW_TO_PLAY.txt` and in the in-game pause menu (Esc).
+- **Gameplay clip:** [`hushward/media/hushward_clip_v01.mp4`](hushward/media/hushward_clip_v01.mp4)
+- **Source:** the [`hushward/`](hushward/) folder (Godot 4.7.2 project). Build log and design: [`hushward/PLAN.md`](hushward/PLAN.md).
+
+The build is an early prototype, cross-compiled from Linux and not yet tested on a real Windows PC. It needs a GPU with Vulkan support.
+
+## How to play
+
+| Input | Action |
+|---|---|
+| Right-drag / wheel / WASD / Q E | Turn, zoom, move, rotate the camera |
+| 1 Carve, 2 Raise, 4 Smooth | Hold left mouse to shape the ground |
+| 3 Bridge, 5 Tunnel | Press at one end, release at the other |
+| `[` `]` | Tool size |
+| F | Follow the pilgrims |
+| Esc | Pause menu: controls, graphics quality, restart, quit |
+
+Every change costs **Echo** (the blue bar). Pilgrims reaching a beacon give Echo back. A **?** over a pilgrim means they can't find a way; a **!** means their only route leads down into the Hush. Each living pilgrim adds a voice to the song; the Hush muffles it.
+
+## What it's built from
+
+| Repository | Role in Hushward |
+|---|---|
+| [Zylann/godot_voxel](https://github.com/Zylann/godot_voxel) | The destructible, endless mountain (compiled into the engine, with a small patch for threaded navmesh meshing) |
+| [Auburn/FastNoiseLite](https://github.com/Auburn/FastNoiseLite) | Generates the mountain range, inside godot_voxel's graph generator |
+| [jrouwe/JoltPhysics](https://github.com/jrouwe/JoltPhysics) | Pilgrims' bodies and the rolling boulders (Godot's built-in Jolt) |
+| [recastnavigation/recastnavigation](https://github.com/recastnavigation/recastnavigation) | The pilgrims' and shades' pathfinding: navmesh rebuilt from the voxels after every edit |
+| [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer) | Simplifies the voxel terrain meshes (inside godot_voxel and Godot) |
+| [guillaumeblanc/ozz-animation](https://github.com/guillaumeblanc/ozz-animation) | Pilgrim animation: walk, idle and singing clips blended by ozz (own GDExtension) |
+| [TokisanGames/Terrain3D](https://github.com/TokisanGames/Terrain3D) | The distant ranges, pine forests and meadow grass |
+| [effekseer/EffekseerForGodot4](https://github.com/effekseer/EffekseerForGodot4) | Beacon fire and light pillars, carve bursts, lost-lantern wisps |
+| [RodZill4/material-maker](https://github.com/RodZill4/material-maker) | Rock texture, exported with its command-line tool |
+| [turanszkjj/WickedEngine](https://github.com/turanszkjj/WickedEngine) | Not used: it is a separate engine and a game can run on only one. Its look is approximated in Godot |
+
+All sounds are synthesised by [`hushward/tools/make_audio.py`](hushward/tools/make_audio.py); there are no third-party audio files.
