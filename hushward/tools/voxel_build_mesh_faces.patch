@@ -1,0 +1,59 @@
+diff --git a/meshers/voxel_mesher.cpp b/meshers/voxel_mesher.cpp
+index de9c304..87973a4 100644
+--- a/meshers/voxel_mesher.cpp
++++ b/meshers/voxel_mesher.cpp
+@@ -195,6 +195,33 @@ Ref<Mesh> VoxelMesher::_b_build_mesh(
+ 	return build_mesh(voxels->get_buffer(), materials, additional_data);
+ }
+ 
++PackedVector3Array VoxelMesher::_b_build_mesh_faces(Ref<godot::VoxelBuffer> voxels) {
++	PackedVector3Array faces;
++	ERR_FAIL_COND_V(voxels.is_null(), faces);
++	Output output;
++	Input input{ voxels->get_buffer(), nullptr, Vector3i(), 0, false, false, false };
++	build(output, input);
++	for (unsigned int si = 0; si < output.surfaces.size(); ++si) {
++		const Array &arrays = output.surfaces[si].arrays;
++		if (arrays.is_empty()) {
++			continue;
++		}
++		const PackedVector3Array verts = arrays[Mesh::ARRAY_VERTEX];
++		const PackedInt32Array indices = arrays[Mesh::ARRAY_INDEX];
++		if (indices.size() > 0) {
++			const int base = faces.size();
++			faces.resize(base + indices.size());
++			Vector3 *w = faces.ptrw();
++			for (int i = 0; i < indices.size(); ++i) {
++				w[base + i] = verts[indices[i]];
++			}
++		} else {
++			faces.append_array(verts);
++		}
++	}
++	return faces;
++}
++
+ void VoxelMesher::_bind_methods() {
+ 	// Shortcut if you want to generate a mesh directly from a fixed grid of voxels.
+ 	// Useful for testing the different meshers.
+@@ -204,6 +231,7 @@ void VoxelMesher::_bind_methods() {
+ 			&VoxelMesher::_b_build_mesh,
+ 			DEFVAL(Dictionary())
+ 	);
++	ClassDB::bind_method(D_METHOD("build_mesh_faces", "voxel_buffer"), &VoxelMesher::_b_build_mesh_faces);
+ 	ClassDB::bind_method(D_METHOD("get_minimum_padding"), &VoxelMesher::get_minimum_padding);
+ 	ClassDB::bind_method(D_METHOD("get_maximum_padding"), &VoxelMesher::get_maximum_padding);
+ }
+diff --git a/meshers/voxel_mesher.h b/meshers/voxel_mesher.h
+index b528fdc..61e7fb6 100644
+--- a/meshers/voxel_mesher.h
++++ b/meshers/voxel_mesher.h
+@@ -132,6 +132,8 @@ public:
+ 
+ protected:
+ 	Ref<Mesh> _b_build_mesh(Ref<godot::VoxelBuffer> voxels, TypedArray<Material> materials, Dictionary additional_data);
++	// Hushward patch: triangle positions only (no GPU mesh), e.g. for navmesh baking on a worker thread.
++	PackedVector3Array _b_build_mesh_faces(Ref<godot::VoxelBuffer> voxels);
+ 	static void _bind_methods();
+ 
+ 	void set_padding(int minimum, int maximum);

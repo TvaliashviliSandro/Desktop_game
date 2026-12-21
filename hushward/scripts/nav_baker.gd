@@ -18,6 +18,7 @@ var _debounce := -1.0
 var _box := AABB()
 var _extra_geometry: Array[Callable] = []  # callables(source_geometry) for boulders etc.
 var bake_count := 0
+var main_thread_ms := 0.0
 var _wait_t := 0.0
 var last_bake_ms := 0
 
@@ -106,15 +107,26 @@ func _bake() -> void:
 		_debounce = 0.5
 		return
 	_wait_t = 0.0
-	var mesh := world.extract_mesh(origin, size)
+	# Main thread: only the voxel copy. Meshing runs on a worker thread, Recast on its own thread.
+	var t1 := Time.get_ticks_usec()
+	var buf: VoxelBuffer = world.copy_box(origin, size)
+	main_thread_ms = (Time.get_ticks_usec() - t1) / 1000.0
+	_busy = true
+	WorkerThreadPool.add_task(func() -> void:
+		var faces: PackedVector3Array = world.faces_from_copy(buf)
+		_finish_bake.call_deferred(faces, origin, size, t0))
+
+
+func _finish_bake(faces: PackedVector3Array, origin: Vector3i, size: Vector3i, t0: int) -> void:
+	if OS.get_cmdline_user_args().has("--trace") or OS.get_cmdline_user_args().has("--bot"):
+		print("NAVCOST size=%s main_copy=%.1fms faces=%d" % [size, main_thread_ms, faces.size()])
 	var source := NavigationMeshSourceGeometryData3D.new()
-	if mesh != null and mesh.get_surface_count() > 0:
-		source.add_mesh(mesh, Transform3D(Basis(), Vector3(origin)))
+	if faces.size() > 0:
+		source.add_faces(faces, Transform3D(Basis(), Vector3(origin)))
 	for c in _extra_geometry:
 		c.call(source)
 	var nm := _make_navmesh()
 	nm.filter_baking_aabb = AABB(Vector3(origin), Vector3(size))
-	_busy = true
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, source, _on_baked.bind(nm, t0))
 
 

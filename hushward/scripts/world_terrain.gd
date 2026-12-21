@@ -164,6 +164,21 @@ func smooth(center: Vector3, radius: float) -> void:
 	tool.smooth_sphere(center, radius, 2)
 
 
+## Copies the live voxels of a box (main thread). Pair with faces_from_copy() on any thread.
+func copy_box(origin: Vector3i, size: Vector3i) -> VoxelBuffer:
+	var pad_min := mesher.get_minimum_padding()
+	var pad_max := mesher.get_maximum_padding()
+	var buf := VoxelBuffer.new()
+	buf.create(size.x + pad_min + pad_max, size.y + pad_min + pad_max, size.z + pad_min + pad_max)
+	tool.copy(origin - Vector3i(pad_min, pad_min, pad_min), buf, 1 << CHANNEL_SDF)
+	return buf
+
+
+## Triangle positions of the surface in a copied box (thread-safe; uses Hushward's voxel patch).
+func faces_from_copy(buf: VoxelBuffer) -> PackedVector3Array:
+	return mesher.build_mesh_faces(buf)
+
+
 ## Returns a triangle mesh of the voxel surface inside the box, for Recast navmesh baking.
 func extract_mesh(origin: Vector3i, size: Vector3i) -> Mesh:
 	var pad_min := mesher.get_minimum_padding()

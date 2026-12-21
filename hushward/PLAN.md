@@ -72,6 +72,12 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 03:40 UTC check-in
+- Stutter fix: navmesh rebakes cost 17-51 ms on the main thread (copy + mesh). Patched godot_voxel
+  (tools/voxel_build_mesh_faces.patch: VoxelMesher.build_mesh_faces -> triangle positions, no GPU mesh),
+  meshing now on WorkerThreadPool: main thread 1-3 ms per rebake. Editor + Windows template rebuilt.
+  bootstrap.sh applies the patch.
+
 ### 2026-12-21 02:40 UTC check-in
 - Hush shades (scripts/shade.gd): after beacon 1, every 30-40 s (max 3) a shade appears on the lowest
   walkable ground 18-40 m from the group and hunts the nearest lantern along the navmesh (1.25 m/s).
