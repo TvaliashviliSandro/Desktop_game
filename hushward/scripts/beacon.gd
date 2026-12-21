@@ -5,6 +5,10 @@ extends Node3D
 signal lit(b: Beacon)
 
 var index := 0
+enum Kind { CAIRN, DEEP_BELL, GATHERING }
+var kind := Kind.CAIRN
+const KIND_NAMES := ["Cairn", "Deep Bell", "Gathering Fire"]
+const KIND_COLORS := [Color(1.0, 0.6, 0.3), Color(0.55, 0.75, 1.0), Color(1.0, 0.82, 0.35)]
 var is_lit := false
 var singers := 0
 var fire_light: OmniLight3D
@@ -125,6 +129,12 @@ func _ready() -> void:
 	quad.material = emat
 	embers.draw_pass_1 = quad
 	add_child(embers)
+	var kc: Color = KIND_COLORS[kind]
+	fire_light.light_color = kc
+	(flame.material_override as StandardMaterial3D).emission = kc
+	(flame.material_override as StandardMaterial3D).albedo_color = kc
+	var bmat := beam.material_override as StandardMaterial3D
+	bmat.albedo_color = Color(kc.r, kc.g, kc.b, 0.09 if kind != Kind.CAIRN else 0.07)
 
 
 func light() -> void:

@@ -22,4 +22,6 @@ A "?" above a pilgrim means they cannot find a way: open one for them.
 Carving under a boulder makes it roll. It can crush a pilgrim, or block the Hush's path... or theirs.
 Shades (dark shapes with pale eyes) crawl up from the Hush toward the lanterns. Carve or Raise
 right under one to throw it off, roll a boulder over it, or get the pilgrims to a lit beacon.
+Every third beacon is special: a blue Deep Bell pushes the Hush far back; a gold Gathering Fire
+calls two lost pilgrims to join you.
 Needs a GPU with Vulkan support (most from 2016 onward).

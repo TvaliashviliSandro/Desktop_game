@@ -213,6 +213,10 @@ func _process(delta: float) -> void:
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-gather") and _world_ready and _frame == 20:
+		current_beacon.kind = Beacon.Kind.GATHERING
+		pilgrims[0].arrived.emit(pilgrims[0])
+		print("TEST gather: pilgrims now %d alive" % pilgrims_alive())
 	if _args.has("test-light") and _world_ready and _frame == 20:
 		current_beacon.light()
 		spirit.following = false
@@ -342,6 +346,9 @@ func _place_next_beacon(from: Vector3) -> void:
 	best.y = best_y
 	var b := Beacon.new()
 	b.index = beacons.size()
+	# every third cairn is special
+	if b.index % 3 == 2:
+		b.kind = Beacon.Kind.DEEP_BELL if (b.index / 3) % 2 == 0 else Beacon.Kind.GATHERING
 	add_child(b)
 	b.global_position = best
 	beacons.append(b)
@@ -421,7 +428,10 @@ func _update_game(delta: float) -> void:
 			if not _args.has("nofar"):
 				far.build_around((beacons[-2].global_position + current_beacon.global_position) * 0.5)
 			_send_pilgrims_to(current_beacon)
-			hud.message("A new beacon wakes, higher up.", 3.0)
+			if current_beacon.kind == Beacon.Kind.CAIRN:
+				hud.message("A new beacon wakes, higher up.", 3.0)
+			else:
+				hud.message("Far above, a %s wakes." % Beacon.KIND_NAMES[current_beacon.kind], 3.5)
 
 	max_climb = maxf(max_climb, pilgrim_centroid().y - _spawn_point.y) if pilgrims_alive() > 0 else max_climb
 	if pilgrims_alive() == 0:
@@ -508,10 +518,34 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 		beacons_lit += 1
 		_bot_last_d = -1.0
 		echo = minf(echo_max, echo + 25.0)
-		hush.recede(5.0)
 		hush.rate += 0.012
-		hud.message("Beacon %d is lit. The Hush draws back." % beacons_lit, 4.0)
+		match current_beacon.kind:
+			Beacon.Kind.DEEP_BELL:
+				hush.recede(10.0)
+				audio.sfx("bell", 0.0, 0.6)
+				hud.message("The Deep Bell sounds. The Hush falls far back.", 4.5)
+			Beacon.Kind.GATHERING:
+				hush.recede(5.0)
+				_gather_strays(2)
+				hud.message("The Gathering Fire calls the lost out of the dark.", 4.5)
+			_:
+				hush.recede(5.0)
+				hud.message("Beacon %d is lit. The Hush draws back." % beacons_lit, 4.0)
 		_sing_t = 9.0
+
+
+func _gather_strays(n: int) -> void:
+	var space := get_world_3d().direct_space_state
+	for i in n:
+		var a := rng.randf() * TAU
+		var pos := current_beacon.global_position + Vector3(cos(a), 0, sin(a)) * rng.randf_range(4.0, 7.0)
+		var g := world.ground_hit(pos.x, pos.z, space, pos.y + 20.0)
+		if is_nan(g):
+			g = world.generated_height(pos.x, pos.z)  # collision not streamed in here yet
+		pos.y = g + 0.3
+		var p := _add_pilgrim(pos)
+		p.state = Pilgrim.State.SING
+		Fx.burst(self, "ef_holy01.efkefc", pos + Vector3.UP, 0.2)
 
 
 func _on_pilgrim_lost(p: Pilgrim) -> void:

@@ -63,7 +63,7 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 - [x] M7 Animation (ozz-animation GDExtension): procedural pilgrims; ozz-animation stretch
 - [x] M8 Audio, UI, menus, Windows build, clips (Linux export: not packaged yet)
 - [ ] M9 Polish: onboarding hints (done 06:40), real-Windows test (needs the user), settings menu (done 07:40),
-      Linux package, more pilgrim behaviours, more beacon variety
+      Linux package, more pilgrim behaviours, more beacon variety (first pass done 08:10)
 
 ## Status log
 (newest first; each hourly check-in appends here)
@@ -98,6 +98,8 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
   it, out of Echo, first beacon lit. shots/v12_hint.png. Milestone checklist updated.
 - 07:40: Settings in the pause menu: fullscreen (also F11), volume, camera sensitivity, graphics;
   saved to user://hushward_settings.cfg and applied at start.
+- 08:10: Beacon variety: every 3rd beacon is special: Deep Bell (pale blue, Hush recedes 10 m) or
+  Gathering Fire (gold, 2 new pilgrims appear and join). Tested with --test-gather (6 -> 8 alive).
 - Tip for renders: use `--fixed-fps 30` with xvfb so timers follow game time (lavapipe runs ~3 fps).
 - NEXT: richer pilgrim behaviours (leader/follower, carrying the weak, singing to keep fear down),
   difficulty ramp across beacons, a 30-60 s trailer clip (movie mode) for the repo README.
