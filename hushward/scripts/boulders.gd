@@ -35,7 +35,7 @@ func scatter(a: Vector3, b: Vector3) -> void:
 		placed += 1
 
 
-func _spawn(ground: Vector3, r: float) -> void:
+func _spawn(ground: Vector3, r: float) -> RigidBody3D:
 	var rb := RigidBody3D.new()
 	rb.add_to_group("boulder")
 	rb.collision_layer = 4
@@ -70,6 +70,9 @@ func _spawn(ground: Vector3, r: float) -> void:
 
 
 ## A shaping edit happened: wake boulders whose support may be gone.
+	return rb
+
+
 func on_edit(center: Vector3, radius: float) -> void:
 	var space := get_world_3d().direct_space_state
 	for b in get_tree().get_nodes_in_group("boulder"):
@@ -82,6 +85,18 @@ func on_edit(center: Vector3, radius: float) -> void:
 		var hit := space.intersect_ray(q)
 		if hit.is_empty() or rb.global_position.distance_to(center) < radius + r * 0.5:
 			loosen(rb)
+
+
+## Avalanche: a few boulders break loose above a spot and roll down the slope.
+func avalanche(at: Vector3, count: int) -> void:
+	var space := get_world_3d().direct_space_state
+	for i in count:
+		var p := at + Vector3(rng.randf_range(-7, 7), 0, rng.randf_range(-7, 7))
+		var top: float = game.world.ground_hit(p.x, p.z, space, at.y + 40.0)
+		if is_nan(top):
+			continue
+		var rb := _spawn(Vector3(p.x, top + 4.0 + i * 1.5, p.z), rng.randf_range(0.7, 1.3))
+		loosen(rb)
 
 
 func loosen(rb: RigidBody3D) -> void:

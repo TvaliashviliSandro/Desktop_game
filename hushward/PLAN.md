@@ -68,6 +68,18 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~12:40 UTC: Expansion 1 (user: "works great!! now expand on it")
+- Journey with an end: REGIONS (main.gd) change every 3 beacons: region card (hud.region_card), fog
+  colour/density, sky horizon, Hush tint, snow amount. STORY: one line per beacon lit.
+  Beacon 9 (CROWN_INDEX 8) is Beacon.Kind.CROWN (1.6x scale): lighting it -> _win(): victory card
+  (hud.show_game_over(true)), Hush paused; C = continue_endless(), R = restart. --test-win.
+- Pilgrim roles (Pilgrim.Role): Lampbearer (15 m light; shades within 6 m back off), Scout (+25%
+  speed, brave), Elder (slower, +15 Echo at beacons), Child (smaller, scared, calms others within
+  8 m). Name · role Label3D fades in when the camera is within ~25 m.
+- Avalanches (region >= 1): editing has a 12-28% chance (25 s cooldown) to drop 3-5 rolling
+  boulders ~10 m uphill (Boulders.avalanche). --test-avalanche.
+- Bot regression seeds 1/3: lit 2/2, exit 0.
+
 ### 2026-12-21 ~10:30 UTC: second playtest feedback
 User: game works; Raise/Carve make pointy shapes (played almost only with Bridge/Tunnel); Echo drained
 with nothing happening (Raise on the lower side of a slope); no idea what Bridge/Tunnel cost while

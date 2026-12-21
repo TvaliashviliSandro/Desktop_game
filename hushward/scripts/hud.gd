@@ -415,18 +415,18 @@ func _stat(art: String, value: String, cap: String, col: Color) -> PanelContaine
 	return p
 
 
-func show_game_over() -> void:
+func show_game_over(victory := false) -> void:
 	for c in _over_box.get_children():
 		c.queue_free()
-	var icon := UiArt.make("lantern_out", Vector2(80, 96))
+	var icon := UiArt.make("cairn" if victory else "lantern_out", Vector2(80, 96), UiKit.WARM_HOT if victory else UiKit.WARM)
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_over_box.add_child(icon)
 	_gap(_over_box, 12)
-	var t := UiKit.label("The last lantern has gone quiet.", 36, Color(0.92, 0.93, 0.98), 1, 1)
+	var t := UiKit.label("The Crown is lit." if victory else "The last lantern has gone quiet.", 36, UiKit.WARM_HOT if victory else Color(0.92, 0.93, 0.98), 1, 1)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over_box.add_child(t)
 	_gap(_over_box, 8)
-	var st := UiKit.label("The Hush closes over the mountain. Their climb is remembered.", 17, UiKit.TEXT_DIM)
+	var st := UiKit.label("They stand above the Hush, at the top of the world, and sing. The mountain remembers." if victory else "The Hush closes over the mountain. Their climb is remembered.", 17, UiKit.TEXT_DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over_box.add_child(st)
 	_gap(_over_box, 30)
@@ -463,14 +463,52 @@ func show_game_over() -> void:
 	var pr := HBoxContainer.new()
 	pr.alignment = BoxContainer.ALIGNMENT_CENTER
 	pr.add_theme_constant_override("separation", 12)
-	pr.add_child(UiKit.label("Press", 20, UiKit.TEXT, 1))
-	pr.add_child(UiArt.keycaps(PackedStringArray(["R"]), 32))
-	pr.add_child(UiKit.label("to begin again", 20, UiKit.TEXT, 1))
+	if victory:
+		pr.add_child(UiKit.label("Press", 20, UiKit.TEXT, 1))
+		pr.add_child(UiArt.keycaps(PackedStringArray(["C"]), 32))
+		pr.add_child(UiKit.label("to keep climbing, endlessly   ·  ", 20, UiKit.TEXT, 1))
+		pr.add_child(UiArt.keycaps(PackedStringArray(["R"]), 32))
+		pr.add_child(UiKit.label("to begin a new pilgrimage", 20, UiKit.TEXT, 1))
+	else:
+		pr.add_child(UiKit.label("Press", 20, UiKit.TEXT, 1))
+		pr.add_child(UiArt.keycaps(PackedStringArray(["R"]), 32))
+		pr.add_child(UiKit.label("to begin again", 20, UiKit.TEXT, 1))
 	_over_box.add_child(pr)
 	_prompt = pr
 	over.visible = true
 	over.modulate.a = 0.0
 	create_tween().tween_property(over, "modulate:a", 1.0, 1.6)
+
+
+func hide_game_over() -> void:
+	var tw := create_tween()
+	tw.tween_property(over, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(func() -> void: over.visible = false)
+
+
+## A region's name card: large title + one line of story, fading in and out mid-screen.
+func region_card(title_text: String, line: String) -> void:
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_top = -160
+	var cap := UiKit.label("YOU ENTER", 14, UiKit.WARM, 1, 3)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(cap)
+	var t := UiKit.label(title_text, 54, Color(0.95, 0.94, 0.9), 2, 2)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(t)
+	var l := UiKit.label(line, 19, UiKit.TEXT_DIM, 1)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(l)
+	root.add_child(box)
+	box.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(box, "modulate:a", 1.0, 1.8)
+	tw.tween_interval(4.0)
+	tw.tween_property(box, "modulate:a", 0.0, 2.0)
+	tw.tween_callback(box.queue_free)
 
 
 # ---------------------------------------------------------------- per frame

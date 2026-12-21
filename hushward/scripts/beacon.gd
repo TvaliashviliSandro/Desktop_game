@@ -5,10 +5,10 @@ extends Node3D
 signal lit(b: Beacon)
 
 var index := 0
-enum Kind { CAIRN, DEEP_BELL, GATHERING }
+enum Kind { CAIRN, DEEP_BELL, GATHERING, CROWN }
 var kind := Kind.CAIRN
-const KIND_NAMES := ["Cairn", "Deep Bell", "Gathering Fire"]
-const KIND_COLORS := [Color(1.0, 0.6, 0.3), Color(0.55, 0.75, 1.0), Color(1.0, 0.82, 0.35)]
+const KIND_NAMES := ["Cairn", "Deep Bell", "Gathering Fire", "The Crown"]
+const KIND_COLORS := [Color(1.0, 0.6, 0.3), Color(0.55, 0.75, 1.0), Color(1.0, 0.82, 0.35), Color(1.0, 0.95, 0.8)]
 var is_lit := false
 var singers := 0
 var fire_light: OmniLight3D

@@ -28,4 +28,14 @@ Shades (dark shapes with pale eyes) crawl up from the Hush toward the lanterns. 
 right under one to throw it off, roll a boulder over it, or get the pilgrims to a lit beacon.
 Every third beacon is special: a blue Deep Bell pushes the Hush far back; a gold Gathering Fire
 calls two lost pilgrims to join you.
+THE JOURNEY
+  Nine beacons lead through three regions: the Foothills of Ash, the Pale Steps and the Silent
+  Crown. Light the ninth, The Crown, to complete the pilgrimage; then keep climbing if you like.
+  High up the snow is loose: shaping the mountain can start a small avalanche.
+
+THE PILGRIMS (hover the camera close to read their names)
+  Lampbearer: a bright lantern; shades won't come near it.
+  Scout: faster and braver.
+  Elder: slower, but reaching a beacon gives extra Echo.
+  Child: easily scared, but their song calms everyone nearby.
 Needs a GPU with Vulkan support (most from 2016 onward).

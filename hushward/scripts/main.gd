@@ -3,6 +3,32 @@ extends Node3D
 ## Orchestrates the world, pilgrims, beacons, the Hush, the Echo economy and the HUD.
 
 const START_PILGRIMS := 6
+const CROWN_INDEX := 8  # the 9th beacon is The Crown: lighting it completes the pilgrimage
+
+## Regions: every three beacons the range changes. Name, story line, fog colour, fog density,
+## sky horizon tint, Hush tint, snow amount scale.
+const REGIONS := [
+	["The Foothills of Ash", "Where the lanterns were lit, and the Hush first stirred.", Color(0.3, 0.33, 0.43), 0.0035, Color(0.2, 0.23, 0.33), Color(0.16, 0.18, 0.26), 0.6],
+	["The Pale Steps", "Old terraces cut by hands no one remembers. The air grows thin.", Color(0.36, 0.4, 0.52), 0.0045, Color(0.26, 0.3, 0.42), Color(0.18, 0.2, 0.3), 1.0],
+	["The Silent Crown", "Ice, wind, and the last light in the world.", Color(0.45, 0.5, 0.62), 0.006, Color(0.34, 0.38, 0.5), Color(0.22, 0.22, 0.34), 1.6],
+	["Beyond the Crown", "No map goes further. They climb anyway.", Color(0.42, 0.38, 0.55), 0.005, Color(0.36, 0.3, 0.48), Color(0.24, 0.16, 0.3), 1.3],
+]
+## One line at each beacon lit: the pilgrims' story, told in fragments.
+const STORY := [
+	"\"We carry the last of the fire,\" said the eldest. \"Up is the only way left.\"",
+	"Below, the villages are already quiet. No one looks back.",
+	"A bell, older than the mountain's name. It still remembers how to ring.",
+	"Someone carved steps here once. The pilgrims walk them without speaking.",
+	"The youngest asks if the Hush can climb. No one answers.",
+	"The fire gathers strangers out of the snow. They have been waiting.",
+	"Above the clouds now. The stars are close enough to hear.",
+	"The wind falls silent. Even the Hush seems to listen.",
+	"The Crown. Every lantern that was ever carried here, burning at once.",
+]
+var victory := false
+var _region := -1
+var _avalanche_cd := 0.0
+
 const BEACON_SPACING := 85.0
 
 var rng := RandomNumberGenerator.new()
@@ -247,6 +273,24 @@ func _process(delta: float) -> void:
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-avalanche") and _world_ready and _frame == 30:
+		_region = 2
+		_avalanche_cd = 0.0
+		var c := _spawn_point + Vector3(5, 0, -8)
+		for i in 20:
+			on_terrain_edited(c, 2.0)
+			_avalanche_cd = 0.0
+		print("TEST avalanche boulders now %d" % get_tree().get_nodes_in_group("boulder").size())
+	if _args.has("test-win") and _world_ready:
+		if _frame == 30:
+			current_beacon.kind = Beacon.Kind.CROWN
+			pilgrims[0].arrived.emit(pilgrims[0])
+		if _frame == 500:
+			print("TEST win: victory=%s game_over=%s hush_rate=%.3f" % [victory, game_over, hush.rate])
+			if not _args.has("keep-card"):
+				continue_endless()
+		if _frame == 900:
+			print("TEST endless: game_over=%s hush_rate=%.3f current=%d region=%d" % [game_over, hush.rate, current_beacon.index, _region])
 	if _args.has("test-weather") and _world_ready and _frame == 50:
 		print("WEATHER in_tree=%s emitting=%s pos=%s cam=%s amount=%d" % [weather.is_inside_tree(), weather.snow.emitting, weather.snow.global_position, spirit.camera.global_position, weather.snow.amount])
 	if _args.has("test-guide") and _world_ready and _frame == 60:
@@ -433,12 +477,16 @@ func _place_next_beacon(from: Vector3) -> void:
 	var b := Beacon.new()
 	b.index = beacons.size()
 	# every third cairn is special
-	if b.index % 3 == 2:
+	if b.index == CROWN_INDEX:
+		b.kind = Beacon.Kind.CROWN
+		b.scale = Vector3.ONE * 1.6
+	elif b.index % 3 == 2:
 		b.kind = Beacon.Kind.DEEP_BELL if (b.index / 3) % 2 == 0 else Beacon.Kind.GATHERING
 	add_child(b)
 	b.global_position = best
 	beacons.append(b)
 	current_beacon = b
+	_update_region(b.index)
 	boulders.scatter(from, best)
 
 
@@ -476,6 +524,7 @@ func _update_game(delta: float) -> void:
 	nav.cover(pts)
 
 	_check_tips()
+	_avalanche_cd -= delta
 	group_back = 0.0
 	if current_beacon:
 		for p in pilgrims:
@@ -596,6 +645,8 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 	if p.is_in_group("stray") or current_beacon == null:
 		return
 	echo = minf(echo_max, echo + 12.0)
+	if p.role == Pilgrim.Role.ELDER:
+		echo = minf(echo_max, echo + 15.0)  # the elder knows the old songs
 	if not current_beacon.is_lit:
 		current_beacon.light()
 		audio.sfx("bell", -2.0)
@@ -603,7 +654,14 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 		_bot_last_d = -1.0
 		echo = minf(echo_max, echo + 25.0)
 		hush.rate += 0.012
+		if beacons_lit - 1 < STORY.size():
+			get_tree().create_timer(4.8).timeout.connect(hud.message.bind(STORY[beacons_lit - 1], 7.0))
 		match current_beacon.kind:
+			Beacon.Kind.CROWN:
+				hush.recede(30.0)
+				audio.sfx("bell", 2.0, 0.5)
+				hud.message("The Crown is lit.", 5.0)
+				get_tree().create_timer(6.0).timeout.connect(_win)
 			Beacon.Kind.DEEP_BELL:
 				hush.recede(10.0)
 				audio.sfx("bell", 0.0, 0.6)
@@ -616,6 +674,50 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 				hush.recede(5.0)
 				hud.message("Beacon %d is lit. The Hush draws back." % beacons_lit, 4.0)
 		_sing_t = 9.0
+
+
+func _win() -> void:
+	if victory:
+		return
+	victory = true
+	game_over = true  # pauses the journey (Hush stops) until the player chooses
+	hush.rate = 0.0
+	max_climb = maxf(max_climb, pilgrim_centroid().y - _spawn_point.y)
+	_save_best()
+	hud.show_game_over(true)
+
+
+## Keep climbing after the Crown: endless mode.
+func continue_endless() -> void:
+	if not victory or not game_over:
+		return
+	game_over = false
+	hush.rate = 0.045 + 0.012 * beacons_lit
+	hud.hide_game_over()
+	hud.message("The pilgrimage goes on, into the unmapped peaks.", 5.0)
+
+
+func _update_region(beacon_index: int) -> void:
+	var r := mini(beacon_index / 3, REGIONS.size() - 1)
+	if r == _region:
+		return
+	_region = r
+	var reg: Array = REGIONS[r]
+	if beacon_index > 0:
+		hud.region_card(reg[0], reg[1])
+	# the land itself changes mood: fog, sky, Hush and snow
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(env, "fog_light_color", reg[2], 8.0)
+	tw.tween_property(env, "fog_density", reg[3], 8.0)
+	var sky_mat := env.sky.sky_material as ShaderMaterial
+	if sky_mat:
+		var from: Color = sky_mat.get_shader_parameter("horizon") if sky_mat.get_shader_parameter("horizon") != null else Color(0.2, 0.23, 0.33)
+		tw.tween_method(func(c: Color) -> void: sky_mat.set_shader_parameter("horizon", c), from, reg[4], 8.0)
+	var hm := hush.surface.material_override as ShaderMaterial
+	if hm:
+		hm.set_shader_parameter("edge_color", reg[5])
+	if weather and weather.snow:
+		weather.snow.amount = int(2600 * float(reg[6]))
 
 
 func _gather_strays(n: int) -> void:
@@ -684,6 +786,13 @@ func unbury(center: Vector3, radius: float) -> void:
 
 func on_terrain_edited(center: Vector3, radius: float) -> void:
 	unbury(center, radius)
+	# High up, the snowpack is loose: shaping the mountain can start a small avalanche uphill.
+	if _region >= 1 and started and _avalanche_cd <= 0.0 and rng.randf() < 0.12 + 0.08 * _region:
+		_avalanche_cd = 25.0
+		var uphill := center + Vector3(0, 0, -10)  # the range climbs toward -Z
+		hud.message("The mountain groans. Stones are falling!", 3.5)
+		audio.sfx("rumble", 0.0, 0.5)
+		boulders.avalanche(uphill, 3 + _region)
 	nav.notify_edit(center, radius)
 	boulders.on_edit(center, radius)
 	if not started:
@@ -708,6 +817,13 @@ func pilgrim_centroid() -> Vector3:
 	return c / n if n > 0 else _spawn_point
 
 
+func role_near(role: int, pos: Vector3, r: float, except: Node) -> bool:
+	for p in pilgrims:
+		if p != except and p.is_alive() and p.role == role and p.global_position.distance_to(pos) < r:
+			return true
+	return false
+
+
 func lanterns_near(pos: Vector3, r: float, except: Node) -> int:
 	var n := 0
 	for p in pilgrims:
@@ -730,6 +846,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ENTER, KEY_SPACE:
 				if _world_ready and not started:
 					begin_journey()
+			KEY_C:
+				if victory and game_over:
+					continue_endless()
 			KEY_R:
 				if game_over:
 					get_tree().reload_current_scene()

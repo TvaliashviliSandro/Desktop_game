@@ -151,6 +151,13 @@ func _physics_process(delta: float) -> void:
 	var target := _nearest_pilgrim()
 	if target == null:
 		return
+	# A Lampbearer's bright lantern keeps shades at bay: they hang back, wavering.
+	for p in game.pilgrims:
+		if p.is_alive() and p.role == Pilgrim.Role.LAMPBEARER and p.global_position.distance_to(global_position) < 6.0:
+			var away: Vector3 = global_position - p.global_position
+			away.y = 0
+			global_position += away.normalized() * SPEED * 0.6 * delta
+			return
 	var to_t := target.global_position - global_position
 	if to_t.length() < DRAIN_RANGE:
 		target.drain(delta)

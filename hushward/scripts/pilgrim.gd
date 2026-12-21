@@ -70,10 +70,29 @@ const LOOKS := [
 ]
 var _look_index := 0
 
+enum Role { WANDERER, LAMPBEARER, SCOUT, ELDER, CHILD }
+const ROLE_NAMES := ["Wanderer", "Lampbearer", "Scout", "Elder", "Child"]
+var role := Role.WANDERER
+var name_label: Label3D
+
 
 func setup(p_game: Node, rng: RandomNumberGenerator, index: int) -> void:
 	game = p_game
 	_look_index = index
+	# the first four of every group have a role; the rest are wanderers
+	role = [Role.LAMPBEARER, Role.SCOUT, Role.ELDER, Role.CHILD, Role.WANDERER, Role.WANDERER][index % 6]
+	match role:
+		Role.SCOUT:
+			speed *= 1.25
+			courage = maxf(courage, 0.85)
+		Role.ELDER:
+			speed *= 0.8
+			stamina_max *= 0.8
+			stamina = stamina_max
+		Role.CHILD:
+			courage = minf(courage, 0.35)
+		Role.LAMPBEARER:
+			courage = maxf(courage, 0.7)
 	display_name = NAMES[index % NAMES.size()]
 	speed = rng.randf_range(2.2, 3.0)
 	courage = rng.randf_range(0.3, 1.0)
@@ -206,7 +225,7 @@ func _build_visual() -> void:
 	lantern = OmniLight3D.new()
 	lantern.light_color = lantern_color
 	lantern.light_energy = 2.2
-	lantern.omni_range = 9.0
+	lantern.omni_range = 9.0 if role != Role.LAMPBEARER else 15.0
 	lantern.omni_attenuation = 1.9
 	lantern.shadow_enabled = false
 	lantern.position = lantern_mesh.position
@@ -217,7 +236,7 @@ func _build_visual() -> void:
 		rig = load("res://addons/ozz_godot/pilgrim_rig.gd").new()
 		# Every pilgrim looks different: their own robe, hood and trim colours, and height.
 		look = LOOKS[_look_index % LOOKS.size()]
-		rig.scale = Vector3.ONE * (0.72 + float(look[3]) * 0.18)
+		rig.scale = Vector3.ONE * ((0.72 + float(look[3]) * 0.18) if role != Role.CHILD else 0.6)
 		rig.set("robe_color", look[0])
 		rig.set("hood_color", look[1])
 		rig.set("trim_color", look[2])
@@ -237,6 +256,18 @@ func _build_visual() -> void:
 		else:
 			rig.queue_free()
 			rig = null
+
+	name_label = Label3D.new()
+	name_label.text = display_name + ("" if role == Role.WANDERER else "  ·  " + ROLE_NAMES[role])
+	name_label.font_size = 40
+	name_label.outline_size = 10
+	name_label.modulate = Color(1.0, 0.92, 0.78, 0.0)
+	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	name_label.no_depth_test = true
+	name_label.fixed_size = true
+	name_label.pixel_size = 0.0004
+	name_label.position.y = 2.05
+	add_child(name_label)
 
 	marker = Label3D.new()
 	marker.text = "?"
@@ -405,6 +436,10 @@ func _update_needs(delta: float) -> void:
 	target_fear *= (1.3 - courage)
 	# Singing together gives courage.
 	target_fear *= 1.0 - minf(0.5, 0.12 * game.lanterns_near(global_position, 8.0, self))
+	if role == Role.CHILD:
+		target_fear *= 1.4
+	elif game.role_near(Role.CHILD, global_position, 8.0, self):
+		target_fear *= 0.75  # the child's song calms the others
 	fear = lerpf(fear, clampf(target_fear, 0.0, 1.0), clampf(delta * 1.5, 0, 1))
 
 	# The Hush quiets those it touches.
@@ -581,4 +616,7 @@ func _animate(delta: float, spd: float) -> void:
 	# Lantern flicker, dimmed by fear and by the Hush
 	_flicker_t += delta
 	var flick := 0.9 + 0.1 * sin(_flicker_t * 13.0) * sin(_flicker_t * 7.3 + 1.0)
-	lantern.light_energy = 1.6 * flick * (1.0 - quiet) * (1.0 - fear * 0.3)
+	lantern.light_energy = (1.6 if role != Role.LAMPBEARER else 2.4) * flick * (1.0 - quiet) * (1.0 - fear * 0.3)
+	if name_label and game.spirit:
+		var d: float = game.spirit.camera.global_position.distance_to(global_position)
+		name_label.modulate.a = clampf((26.0 - d) / 10.0, 0.0, 0.85) * (0.0 if marker.visible else 1.0)
