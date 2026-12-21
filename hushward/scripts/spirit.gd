@@ -39,7 +39,9 @@ var cursor_glow: OmniLight3D
 var preview: MeshInstance3D
 var preview_mat: StandardMaterial3D
 var cost_label: Label3D
-var _undo: Array[Dictionary] = []  # last Bridge/Tunnel edits: {origin, buf, cost}
+var _undo: Array[Dictionary] = []  # last edits: {tiles: [[origin, buf]], cost, center, r}
+var _stroke: Dictionary = {}  # brush stroke being recorded (mouse held)
+const TILE := 8
 var _hit := false
 var _hit_pos := Vector3.ZERO
 var _hit_normal := Vector3.UP
@@ -166,8 +168,15 @@ func _unhandled_input(event: InputEvent) -> void:
 							game.guides.remove(i)
 						else:
 							game.guides.place(_hit_pos)
-				elif not mb.pressed:
+				elif mb.pressed:
+					_stroke = {"tiles": [], "saved": {}, "cost": 0.0, "center": Vector3.ZERO, "r": radius * 2.0}
+				else:
 					_flush_edits()
+					if not _stroke.is_empty() and not _stroke.tiles.is_empty():
+						_undo.append({"tiles": _stroke.tiles, "cost": _stroke.cost, "center": _stroke.center, "r": _stroke.r})
+						if _undo.size() > 8:
+							_undo.pop_front()
+					_stroke = {}
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _orbiting:
@@ -285,6 +294,7 @@ func _brush(delta: float) -> void:
 		return
 	var vt: VoxelToolTerrain = game.world.tool
 	vt.sdf_scale = 0.5
+	_save_tiles(_hit_pos, radius * 1.4)
 	var before := _solid_count(_hit_pos, radius)
 	match tool:
 		Tool.CARVE:
@@ -306,7 +316,11 @@ func _brush(delta: float) -> void:
 	vt.sdf_strength = 1.0
 	var moved: float = absf(_solid_count(_hit_pos, radius) - before) * _cell_volume(radius)
 	if moved > 0.0:
-		game.spend_echo(minf(game.echo, moved * TOOL_COST[tool]))
+		var c: float = minf(game.echo, moved * TOOL_COST[tool])
+		game.spend_echo(c)
+		if not _stroke.is_empty():
+			_stroke.cost += c
+			_stroke.center = _hit_pos
 	game.unbury(_hit_pos, radius)
 	_edit_acc += _hit_pos
 	_edit_n += 1
@@ -396,16 +410,34 @@ func _bridge_point(a: Vector3, b: Vector3, t: float) -> Vector3:
 	return a.lerp(b, t) + Vector3(0, sin(t * PI) * a.distance_to(b) * 0.04, 0)
 
 
-## Remember the ground a Bridge/Tunnel is about to change, so Ctrl+Z can put it back.
+## Save (once) every 8 m tile of ground an edit is about to touch, so Ctrl+Z can restore it.
+func _save_tiles(center: Vector3, r: float, rec: Dictionary = {}) -> void:
+	var target := rec if not rec.is_empty() else _stroke
+	if target.is_empty():
+		return
+	var lo := Vector3i(((center - Vector3.ONE * r) / TILE).floor())
+	var hi := Vector3i(((center + Vector3.ONE * r) / TILE).floor())
+	for x in range(lo.x, hi.x + 1):
+		for y in range(lo.y, hi.y + 1):
+			for z in range(lo.z, hi.z + 1):
+				var key := Vector3i(x, y, z)
+				if target.saved.has(key):
+					continue
+				target.saved[key] = true
+				var buf := VoxelBuffer.new()
+				buf.create(TILE, TILE, TILE)
+				game.world.tool.copy(key * TILE, buf, 1 << WorldTerrain.CHANNEL_SDF)
+				target.tiles.append([key * TILE, buf])
+
+
+## Remember the ground a Bridge/Tunnel is about to change.
 func _snapshot(a: Vector3, b: Vector3, cost: float) -> void:
-	var box := AABB(a, Vector3.ZERO).expand(b).grow(4.0)
-	var origin := Vector3i(box.position.floor())
-	var size := Vector3i(box.size.ceil()) + Vector3i.ONE
-	var buf := VoxelBuffer.new()
-	buf.create(size.x, size.y, size.z)
-	game.world.tool.copy(origin, buf, 1 << WorldTerrain.CHANNEL_SDF)
-	_undo.append({"origin": origin, "buf": buf, "cost": cost, "center": box.get_center(), "r": box.size.length() * 0.5})
-	if _undo.size() > 5:
+	var rec := {"tiles": [], "saved": {}, "cost": cost, "center": (a + b) * 0.5, "r": a.distance_to(b) * 0.5 + 4.0}
+	var n := maxi(1, int(a.distance_to(b) / 4.0))
+	for i in n + 1:
+		_save_tiles(a.lerp(b, float(i) / n) + Vector3(0, 1.0, 0), 4.5, rec)
+	_undo.append({"tiles": rec.tiles, "cost": cost, "center": rec.center, "r": rec.r})
+	if _undo.size() > 8:
 		_undo.pop_front()
 
 
@@ -414,7 +446,8 @@ func undo_last() -> void:
 		game.hud.message("Nothing to undo.", 1.5)
 		return
 	var u: Dictionary = _undo.pop_back()
-	game.world.tool.paste(u.origin, u.buf, 1 << WorldTerrain.CHANNEL_SDF)
+	for t in u.tiles:
+		game.world.tool.paste(t[0], t[1], 1 << WorldTerrain.CHANNEL_SDF)
 	game.echo = minf(game.echo_max, game.echo + float(u.cost))
 	game.on_terrain_edited(u.center, u.r)
 	game.hud.message("Undone. %d Echo returned." % int(u.cost), 2.0)

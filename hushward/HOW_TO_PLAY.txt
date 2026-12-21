@@ -18,7 +18,7 @@ Keys
   [ and ] ........... tool size
   W A S D ........... move the camera      Q / E rotate
   F ................. follow the pilgrims
-  Ctrl+Z ............ undo the last Bridge or Tunnel (Echo comes back), up to 5
+  Ctrl+Z ............ undo your last edit (a brush stroke, Bridge or Tunnel); Echo comes back. Up to 8.
   Space ............. STOP / GO: halt the pilgrims, shape their road, then send them on
   Enter ............. begin     R ... restart after game over     Esc ... pause menu (controls, graphics, fullscreen, volume, camera sensitivity, restart, quit)
   F11 ............... fullscreen

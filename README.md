@@ -22,7 +22,7 @@ Nine beacons through three regions (the Foothills of Ash, the Pale Steps, the Si
 | `[` `]` | Tool size |
 | F | Follow the pilgrims |
 | Space | Stop / Go: halt the pilgrims, plan their road, send them on |
-| Ctrl+Z | Undo the last Bridge or Tunnel (Echo refunded) |
+| Ctrl+Z | Undo the last edit: brush stroke, Bridge or Tunnel (Echo refunded) |
 | Esc | Pause menu: controls, graphics quality, restart, quit |
 
 Every change costs **Echo** (the blue bar). Pilgrims reaching a beacon give Echo back. A **?** over a pilgrim means they can't find a way; a **!** means their only route leads down into the Hush. Each living pilgrim adds a voice to the song; the Hush muffles it.

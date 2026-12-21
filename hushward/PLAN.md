@@ -78,6 +78,8 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
   6000 frames): beacons lit 0/0/0/0 -> 0/1/0/1, progress 16/31/14/28 m -> 19/97/18/38 m.
 - 16:02 check-in: Ctrl+Z undoes the last Bridge/Tunnel (VoxelTool.copy snapshot before, paste on
   undo, Echo refunded; stack of 5). --test-undo.
+- 17:02 check-in: undo covers brush strokes too: 8 m tiles are snapshotted the first time a stroke
+  touches them (spirit._save_tiles); release = one undo record; stack of 8.
 
 ### 2026-12-21 ~14:40 UTC: Expansion 2 "more dangers" (user's choice)
 scripts/dangers.gd (Dangers, child of main; --nodangers disables; --test-dangers):

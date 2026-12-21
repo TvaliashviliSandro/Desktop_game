@@ -310,6 +310,22 @@ func _process(delta: float) -> void:
 			print("TEST tunnel: sdf %.2f -> %.2f echo=%.1f" % [get_meta("before"), world.tool.get_voxel_f(get_meta("probe")), echo])
 			spirit.undo_last()
 			print("TEST undo: sdf now %.2f echo=%.1f" % [world.tool.get_voxel_f(get_meta("probe")), echo])
+			# brush stroke undo
+			var p0 := Vector3(_spawn_point.x + 6, world.surface_y(_spawn_point.x + 6, _spawn_point.z, get_world_3d().direct_space_state), _spawn_point.z)
+			var probe2 := Vector3i((p0 + Vector3(0, -0.8, 0)).floor())
+			var s0 := world.tool.get_voxel_f(probe2)
+			spirit.tool = Spirit.Tool.CARVE
+			spirit._stroke = {"tiles": [], "saved": {}, "cost": 0.0, "center": Vector3.ZERO, "r": 5.0}
+			for i in 40:
+				spirit._hit_pos = p0
+				spirit._hit_normal = Vector3.UP
+				spirit._brush(1.0 / 30.0)
+			spirit._undo.append({"tiles": spirit._stroke.tiles, "cost": spirit._stroke.cost, "center": p0, "r": 5.0})
+			spirit._stroke = {}
+			var s1 := world.tool.get_voxel_f(probe2)
+			var e1 := echo
+			spirit.undo_last()
+			print("TEST carve undo: sdf %.2f -> %.2f -> %.2f, echo %.1f -> %.1f" % [s0, s1, world.tool.get_voxel_f(probe2), e1, echo])
 	if _args.has("test-halt") and _world_ready:
 		if _frame == 120:
 			toggle_halt()
