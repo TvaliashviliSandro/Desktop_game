@@ -48,6 +48,8 @@ var _safe_velocity := Vector3.ZERO
 var _rest_t := 0.0
 var _fall_start_y := 0.0
 var _safety_t := 0.0
+var _refusing := false
+var _air_t := 0.0
 var _last_safe := Vector3.ZERO
 
 
@@ -218,7 +220,7 @@ func _physics_process(delta: float) -> void:
 
 	var desired := Vector3.ZERO
 	var has_nav: bool = game.nav.bake_count > 0 and agent.get_current_navigation_path().size() > 0
-	if (state == State.WALK or state == State.FLEE) and has_nav:
+	if (state == State.WALK or state == State.FLEE) and has_nav and not _refusing:
 		if not agent.is_navigation_finished():
 			var next := agent.get_next_path_position()
 			var to := next - global_position
@@ -240,10 +242,19 @@ func _physics_process(delta: float) -> void:
 		if _fall_start_y > 13.0:
 			_on_hard_landing(_fall_start_y * _fall_start_y / (2.0 * GRAVITY))
 		_fall_start_y = 0.0
+		_air_t = 0.0
 		velocity.y = -0.5
 	else:
 		velocity.y -= GRAVITY * delta
 		_fall_start_y = maxf(_fall_start_y, -velocity.y)
+		_air_t += delta
+		# Failsafe: a body caught inside freshly rebuilt voxel collision can drop through the
+		# world. Nobody falls freely for 2.5 s on this mountain: put them back.
+		if _air_t > 2.5 and _last_safe != Vector3.ZERO:
+			global_position = _last_safe + Vector3(0, 0.4, 0)
+			velocity = Vector3.ZERO
+			_fall_start_y = 0.0
+			_air_t = 0.0
 	# Step up ledges the navmesh calls walkable (Recast agent_max_climb) but the capsule can't
 	# simply slide over: if there is room up and slightly ahead, step there.
 	move_and_slide()
@@ -262,13 +273,12 @@ func _safety_check(delta: float) -> void:
 	var g: float = game.world.ground_hit(global_position.x, global_position.z, space, global_position.y + 60.0)
 	if is_nan(g):
 		return  # no collision here yet; nothing to compare against
-	if global_position.y < g - 1.5:
-		# Is there open air right above us (a tunnel)? Then we're fine.
-		var up := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.UP * 2.5, 1)
-		if not space.intersect_ray(up).is_empty():
-			global_position = _last_safe if _last_safe != Vector3.ZERO else Vector3(global_position.x, g + 0.3, global_position.z)
-			velocity = Vector3.ZERO
-			_fall_start_y = 0.0
+	# Inside solid rock (an edit or streaming put us there)? The voxel SDF knows: negative = matter.
+	var chest := Vector3i((global_position + Vector3.UP * 1.0).floor())
+	if game.world.tool.get_voxel_f(chest) < -0.4 and global_position.y < g - 1.0:
+		global_position = _last_safe if _last_safe != Vector3.ZERO else Vector3(global_position.x, g + 0.3, global_position.z)
+		velocity = Vector3.ZERO
+		_fall_start_y = 0.0
 	elif is_on_floor():
 		_last_safe = global_position
 
@@ -284,6 +294,19 @@ func _try_step(desired: Vector3) -> void:
 		global_position += up + fwd
 		velocity.y = 0.0
 		return
+
+
+func _path_unsafe() -> bool:
+	var path := agent.get_current_navigation_path()
+	var idx := agent.get_current_navigation_path_index()
+	var floor_y: float = game.hush_level + 2.5
+	if global_position.y < floor_y + 0.5:
+		return false  # already low: keep moving, it is the only way out
+	var limit := minf(floor_y, global_position.y - 2.5)  # only a real descent toward the Hush counts
+	for i in range(idx, mini(path.size(), idx + 40)):
+		if path[i].y - 0.6 < limit:
+			return true
+	return false
 
 
 ## Soft crowd separation: step aside from pilgrims that are too close.
@@ -345,6 +368,16 @@ func _think(delta: float) -> void:
 			if _repath_t <= 0.0:
 				_repath_t = 1.2
 				agent.target_position = target
+			# Refuse routes that dip into (or just above) the Hush: wait on high ground instead.
+			var unsafe := _path_unsafe()
+			if unsafe != _refusing:
+				_refusing = unsafe
+				marker.text = "!" if unsafe else "?"
+				_set_stuck(unsafe)
+			if _refusing:
+				velocity.x = 0.0
+				velocity.z = 0.0
+				return
 			# Arrival
 			var flat := Vector2(global_position.x - target.x, global_position.z - target.z)
 			if flat.length() < 3.2 and absf(global_position.y - target.y) < 3.0:

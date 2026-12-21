@@ -18,6 +18,7 @@ var _debounce := -1.0
 var _box := AABB()
 var _extra_geometry: Array[Callable] = []  # callables(source_geometry) for boulders etc.
 var bake_count := 0
+var _wait_t := 0.0
 var last_bake_ms := 0
 
 
@@ -98,10 +99,13 @@ func _bake() -> void:
 	var t0 := Time.get_ticks_msec()
 	var origin := Vector3i(floori(_box.position.x), floori(_box.position.y), floori(_box.position.z))
 	var size := Vector3i(ceili(_box.size.x), ceili(_box.size.y), ceili(_box.size.z))
-	if not world.terrain.is_area_meshed(AABB(Vector3(origin), Vector3(size)).grow(-8.0)):
-		# Terrain around here is still streaming in: try again shortly.
+	if not world.terrain.is_area_meshed(AABB(Vector3(origin), Vector3(size)).grow(-8.0)) and _wait_t < 1.5:
+		# Terrain around here is still streaming in: try again shortly (but never wait forever:
+		# parts of a big box can lie outside the loaded area).
+		_wait_t += 0.5
 		_debounce = 0.5
 		return
+	_wait_t = 0.0
 	var mesh := world.extract_mesh(origin, size)
 	var source := NavigationMeshSourceGeometryData3D.new()
 	if mesh != null and mesh.get_surface_count() > 0:

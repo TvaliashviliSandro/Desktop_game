@@ -152,6 +152,8 @@ func _process(delta: float) -> void:
 		_try_start_world()
 	elif started and not game_over:
 		_update_game(delta)
+		if _args.has("bot"):
+			_bot(delta)
 	_update_shader_params()
 	if _args.has("shot"):
 		_handle_test_capture()
@@ -219,7 +221,7 @@ func begin_journey() -> void:
 	if started:
 		return
 	started = true
-	hush.rate = 0.055
+	hush.rate = 0.045
 	hud.hide_title()
 	hud.message("They climb. You are the mountain: shape a way for them.", 5.0)
 	_send_pilgrims_to(current_beacon)
@@ -300,7 +302,7 @@ func _update_game(delta: float) -> void:
 		pts.append(current_beacon.global_position)
 	nav.cover(pts)
 
-	echo = minf(echo_max, echo + delta * 0.6)  # the mountain slowly gathers its will
+	echo = minf(echo_max, echo + delta * 0.9)  # the mountain slowly gathers its will
 
 	# Strays: lone pilgrims waiting on the mountainside join when the group passes.
 	for s in get_tree().get_nodes_in_group("stray"):
@@ -450,6 +452,7 @@ func _handle_test_capture() -> void:
 		if DisplayServer.get_name() != "headless":
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(str(_args["shot"]))
+		print("BOTSTATS actions=%d" % bot_actions)
 		print("SHOT saved %s  fps=%d echo=%d alive=%d lit=%d hush=%.1f navbakes=%d last_bake_ms=%d" % [
 			_args["shot"], Engine.get_frames_per_second(), echo, pilgrims_alive(), beacons_lit,
 			hush.level, nav.bake_count, nav.last_bake_ms])
@@ -479,3 +482,32 @@ func _test_boulder() -> void:
 	if _frame == 400 and is_instance_valid(_tb):
 		print("TEST fx available=%s" % Fx.available())
 		print("TEST boulder moved %.1f m, frozen=%s, now %s" % [_tb.global_position.distance_to(_tb_start), _tb.freeze, _tb.global_position])
+
+
+# ---------------------------------------------------------------- test bot
+## --bot: plays like a simple player. When every pilgrim is stuck, it bridges from the closest
+## reachable point toward the beacon with the real Bridge tool (paying Echo). Proves solvability.
+var _bot_t := 0.0
+var bot_actions := 0
+func _bot(delta: float) -> void:
+	_bot_t -= delta
+	if _bot_t > 0.0 or not started or game_over or current_beacon == null or current_beacon.is_lit:
+		return
+	_bot_t = 3.0
+	var alive := pilgrims.filter(func(p): return p.is_alive())
+	if alive.is_empty() or alive.any(func(p): return not p.stuck):
+		return
+	var lead: Pilgrim = alive[0]
+	var a: Vector3 = lead.agent.get_final_position() - Vector3(0, 0.6, 0)
+	var b: Vector3 = current_beacon.global_position
+	# bridge at most 24 m at a time, and no steeper than ~30 degrees
+	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
+	var dist := minf(flat.length(), 24.0)
+	var end := a + flat.normalized() * dist
+	end.y = clampf(b.y, a.y - dist * 0.55, a.y + dist * 0.55)
+	var before := echo
+	var mid := (a + end) * 0.5 + Vector3(0, -0.6, 0)
+	var sdf_before := world.tool.get_voxel_f(Vector3i(mid))
+	spirit._do_bridge(a, end)
+	bot_actions += 1
+	print("BOT bridge #%d %s -> %s (echo %.0f -> %.0f) sdf_mid %.2f->%.2f bakes=%d editable=%s beacon=%s" % [bot_actions, a, end, before, echo, sdf_before, world.tool.get_voxel_f(Vector3i(mid)), nav.bake_count, world.tool.is_area_editable(AABB(a, Vector3.ZERO).expand(end).grow(3)), b])

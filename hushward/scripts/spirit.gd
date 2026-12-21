@@ -6,7 +6,7 @@ extends Node3D
 
 enum Tool { CARVE, RAISE, BRIDGE, SMOOTH }
 const TOOL_NAMES := ["Carve", "Raise", "Bridge", "Smooth"]
-const TOOL_COST := [3.0, 4.0, 1.2, 1.0]  # per application (bridge: per metre)
+const TOOL_COST := [3.0, 4.0, 0.9, 1.0]  # per application (bridge: per metre)
 
 var game: Node
 var camera: Camera3D

@@ -72,6 +72,16 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 01:00 UTC
+- Test bot (`--bot`): plays with the real Bridge tool when all pilgrims are stuck. First full runs:
+  lit 2 beacons (seed default). Found and fixed: pilgrims trapped inside rock (SDF check replaces an
+  inverted ray test), free-fall failsafe (2.5 s -> back to last safe ground), navmesh baker waiting
+  forever on unloaded areas, pilgrims walking into the Hush along deep routes (now refuse with "!").
+- Rebalanced: Echo regen 0.9/s, bridge 0.9 Echo/m, Hush starts at 0.045 m/s.
+- Bot is crude (straight 24 m bridges only). NEXT: smarter bot (stairs via Raise, tunnels via Carve,
+  pick the cheapest), multi-seed stats (`for s in 1 2 3 4; do tools/sim.sh 50000 --autostart --bot --seed=$s`),
+  then tune. Seed 1 stalled with 6 alive / 0 lit: investigate why bridges there don't connect.
+
 ### 2026-12-21 00:25 UTC
 - Material Maker: ran its CLI exporter (`--export-material`, needs `--import` of the MM project once) on
   examples/rock.ptex -> assets/textures/mm_rock_albedo.png, used as luminance detail in the rock shader.
