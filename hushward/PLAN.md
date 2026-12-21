@@ -68,6 +68,11 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~22:40 UTC: hourly check-in, phone part 2
+- M-3 done: tool bar tappable (it had mouse_filter IGNORE: tools were keys-only), brush -/+, foldable dock,
+  finger wording (Hud.touch_words). Tested: tap Raise tile -> tool 1, + -> radius 3.0, no dig under the bar.
+- Waiting on the Android APK subagent (M-4). Windows release of these UI changes: with the next build.
+
 ### 2026-12-21 ~22:00 UTC: PHONE VERSION IS TOP PRIORITY (user, tonight)
 - Released: 9 tavern-mystic songs (09-17), rotation 05-17, full MP3s in media/music/.
 - Phone part 1 committed: extras/touch_controls.gd, extras/phone_mode.gd (--mobile), touch tutorial, no key hints.
