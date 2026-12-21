@@ -383,6 +383,7 @@ func _update_game(delta: float) -> void:
 		pts.append(current_beacon.global_position)
 	nav.cover(pts)
 
+	_check_tips()
 	group_back = 0.0
 	if current_beacon:
 		for p in pilgrims:
@@ -427,6 +428,22 @@ func _update_game(delta: float) -> void:
 		_save_best()
 		hush.rate = 0.4
 		hud.show_game_over()
+
+
+func _check_tips() -> void:
+	for p in pilgrims:
+		if not p.is_alive():
+			continue
+		if p.stuck and p.marker.text == "?":
+			hud.tip("stuck", "A pilgrim can't find a way.  Press 5 (Tunnel) and drag through the rock toward the beacon, or 3 (Bridge) and drag across a gap.")
+		if p.stuck and p.marker.text == "!":
+			hud.tip("refuse", "Their only way leads down into the Hush, so they refuse it.  Press 2 (Raise) to build higher ground, or Bridge over the low part.")
+	if echo < 8.0:
+		hud.tip("echo", "Out of Echo.  It slowly returns on its own, and each pilgrim who reaches a beacon gives some back.")
+	if beacons_lit == 1:
+		hud.tip("lit", "A beacon is lit: the Hush draws back a little.  Shades won't come near a lit beacon.")
+	if not get_tree().get_nodes_in_group("shade").is_empty():
+		hud.tip("shade", "A shade is climbing toward the lanterns.  Press 1 (Carve) and click right under it to throw it off, or roll a boulder onto it.")
 
 
 func _spawn_shade() -> void:

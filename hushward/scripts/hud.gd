@@ -11,6 +11,10 @@ var tools: Label
 var msg: Label
 var over: Label
 var _msg_t := 0.0
+var hint: Label
+var _hint_t := 0.0
+var _hint_queue: Array[String] = []
+var _hints_shown := {}
 
 
 func _ready() -> void:
@@ -51,6 +55,25 @@ func _ready() -> void:
 	msg.size = Vector2(1000, 40)
 	msg.modulate.a = 0.0
 	root.add_child(msg)
+
+	hint = _label("", 19, Color(1.0, 0.93, 0.78))
+	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.position = Vector2(-430, -150)
+	hint.size = Vector2(860, 80)
+	var hb := StyleBoxFlat.new()
+	hb.bg_color = Color(0.05, 0.06, 0.1, 0.78)
+	hb.set_corner_radius_all(6)
+	hb.set_content_margin_all(12)
+	hint.add_theme_stylebox_override("normal", hb)
+	hint.visible = false
+	root.add_child(hint)
+	hint.offset_left = -430
+	hint.offset_right = 430
+	hint.offset_top = -190
+	hint.offset_bottom = -100
+	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 	title = Control.new()
 	title.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -116,6 +139,16 @@ func show_game_over() -> void:
 	over.visible = true
 
 
+## A one-time tip for a situation the player meets for the first time.
+func tip(key: String, text: String) -> void:
+	if _hints_shown.has(key):
+		return
+	_hints_shown[key] = true
+	_hint_queue.append(text)
+	if OS.get_cmdline_user_args().has("--trace"):
+		print("TIP queued: %s at game frame %d" % [key, game._frame])
+
+
 func message(text: String, dur: float) -> void:
 	msg.text = text
 	_msg_t = dur
@@ -142,6 +175,16 @@ func _process(delta: float) -> void:
 		var n: String = "%d %s" % [i + 1, Spirit.TOOL_NAMES[i]]
 		parts.append("[ %s ]" % n if i == s.tool else "  %s  " % n)
 	tools.text = "   ".join(parts) + "      radius %.1f" % s.radius
+	if _hint_t > 0.0:
+		_hint_t -= delta
+		if _hint_t <= 0.0:
+			hint.visible = false
+	elif not _hint_queue.is_empty():
+		hint.text = _hint_queue.pop_front()
+		hint.visible = true
+		_hint_t = 9.0
+		if OS.get_cmdline_user_args().has("--trace"):
+			print("TIP shown at %s size %s visible_in_tree=%s" % [hint.position, hint.size, hint.is_visible_in_tree()])
 	if _msg_t > 0.0:
 		_msg_t -= delta
 		if _msg_t < 1.0:

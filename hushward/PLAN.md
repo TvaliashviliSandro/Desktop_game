@@ -53,15 +53,17 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 6. Also cross-compile Terrain3D for Windows (use_mingw=yes, target=template_release) once it is used in-game.
 
 ## Milestones
-- [ ] M0 Engine: Godot 4.7.2 + godot_voxel built from source; headless + screenshot pipeline (Xvfb + lavapipe) verified
-- [ ] M1 World: endless voxel mountains from noise, god camera, dig/raise tools
-- [ ] M2 Pilgrims: navmesh baking from voxels, NavigationAgent3D pilgrims on Jolt CharacterBody3D
-- [ ] M3 Game loop: the Hush rising, beacons, Echo economy, win/lose, endless progression
-- [ ] M4 Physics: boulders (Jolt rigid bodies) that fall when undercut; Hush shades
-- [ ] M5 Visuals: lighting, fog, Material Maker textures, Terrain3D far ring + foliage
-- [ ] M6 Effects: Effekseer GDExtension built and used
-- [ ] M7 Animation: procedural pilgrims; ozz-animation stretch
-- [ ] M8 Audio, UI, menus, Linux/Windows export builds, trailer screenshots
+- [x] M0 Engine: Godot 4.7.2 + godot_voxel built from source; headless + screenshot pipeline (Xvfb + lavapipe) verified
+- [x] M1 World: endless voxel mountains from noise, god camera, dig/raise tools
+- [x] M2 Pilgrims: navmesh baking from voxels, NavigationAgent3D pilgrims on Jolt CharacterBody3D
+- [x] M3 Game loop: the Hush rising, beacons, Echo economy, win/lose, endless progression
+- [x] M4 Physics: boulders (Jolt rigid bodies) that fall when undercut; Hush shades
+- [x] M5 Visuals: lighting, fog, Material Maker textures, Terrain3D far ring + foliage
+- [x] M6 Effects: Effekseer GDExtension built and used
+- [x] M7 Animation (ozz-animation GDExtension): procedural pilgrims; ozz-animation stretch
+- [x] M8 Audio, UI, menus, Windows build, clips (Linux export: not packaged yet)
+- [ ] M9 Polish: onboarding hints (done 06:40), real-Windows test (needs the user), settings menu,
+      Linux package, more pilgrim behaviours, more beacon variety
 
 ## Status log
 (newest first; each hourly check-in appends here)
@@ -90,6 +92,11 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
   until the gap is <12 m; stuck pilgrims don't count). Singing together lowers fear (up to 50%).
 - Ramp: shade interval shrinks 15% per beacon (floor 40%), max shades = 2 + beacons lit (cap 5).
 - Bot 4 seeds: lit 3/1/1/1, 6-8 alive, all runs exit 0.
+
+### 2026-12-21 06:40 UTC check-in
+- One-time contextual hints (hud.tip): stuck -> Tunnel/Bridge, "!" -> Raise, first shade -> Carve under
+  it, out of Echo, first beacon lit. shots/v12_hint.png. Milestone checklist updated.
+- Tip for renders: use `--fixed-fps 30` with xvfb so timers follow game time (lavapipe runs ~3 fps).
 - NEXT: richer pilgrim behaviours (leader/follower, carrying the weak, singing to keep fear down),
   difficulty ramp across beacons, a 30-60 s trailer clip (movie mode) for the repo README.
 
