@@ -11,6 +11,8 @@ var high_quality := true
 const SETTINGS := "user://hushward_settings.cfg"
 var fullscreen_btn: Button
 var volume: HSlider
+var music_vol: HSlider
+var _mus_val: Label
 var sens: HSlider
 
 var _root: UiRoot
@@ -170,7 +172,15 @@ func _page_settings() -> Control:
 	v.add_child(UiKit.label("SOUND  &  CAMERA", 12, UiKit.TEXT_FAINT, 1, 3))
 	_vol_val = UiKit.label("", 15, UiKit.TEXT, 2)
 	volume = _slider(0.0, 1.0, 0.8, _vol_val)
-	v.add_child(_row("Volume", "Wind, bells and the mountain's voice.", _with_value(volume, _vol_val)))
+	v.add_child(_row("Volume", "Everything: music, wind, bells and the mountain's voice.", _with_value(volume, _vol_val)))
+	_mus_val = UiKit.label("", 15, UiKit.TEXT, 2)
+	music_vol = _slider(0.0, 1.0, 0.8, _mus_val)
+	v.add_child(_row("Music", "The soundtrack only. 0% turns it off.", _with_value(music_vol, _mus_val)))
+	music_vol.value_changed.connect(func(val: float) -> void:
+		if game and game.audio:
+			game.audio.set_music_volume(val)
+		_refresh_values()
+		_save())
 	_sens_val = UiKit.label("", 15, UiKit.TEXT, 2)
 	sens = _slider(0.3, 2.5, 1.0, _sens_val)
 	v.add_child(_row("Camera sensitivity", "How fast right-drag turns the view.", _with_value(sens, _sens_val)))
@@ -315,6 +325,8 @@ func _slider(lo: float, hi: float, val: float, _value_label: Label) -> HSlider:
 func _refresh_values() -> void:
 	if _vol_val and volume:
 		_vol_val.text = "%d%%" % int(round(volume.value * 100.0))
+	if _mus_val and music_vol:
+		_mus_val.text = "%d%%" % int(round(music_vol.value * 100.0))
 	if _sens_val and sens:
 		_sens_val.text = "%.2f×" % sens.value
 
@@ -352,6 +364,7 @@ func _refresh_labels() -> void:
 func _save() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("s", "volume", volume.value)
+	cf.set_value("s", "music", music_vol.value)
 	cf.set_value("s", "sensitivity", sens.value)
 	cf.set_value("s", "high_quality", high_quality)
 	cf.set_value("s", "difficulty", game.difficulty)
@@ -364,6 +377,9 @@ func load_settings() -> void:
 	if cf.load(SETTINGS) != OK:
 		return
 	volume.value = cf.get_value("s", "volume", 0.8)
+	music_vol.value = cf.get_value("s", "music", 0.8)
+	if game.audio:
+		game.audio.set_music_volume(music_vol.value)
 	sens.value = cf.get_value("s", "sensitivity", 1.0)
 	game.difficulty = int(cf.get_value("s", "difficulty", 1))
 	_refresh_difficulty()

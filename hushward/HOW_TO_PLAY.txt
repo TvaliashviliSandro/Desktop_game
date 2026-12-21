@@ -17,7 +17,9 @@ Keys
   Carve/Raise/Smooth cost Echo only for ground that actually moves. Bridge/Tunnel show their cost while you drag.
   [ and ] ........... tool size
   W A S D ........... move the camera      Q / E rotate
-  F ................. follow the pilgrims
+  F ................. follow the whole group again
+  R / C ............. fly the camera up / down (also Page Up / Page Down). The camera is free; it only stops at the ground.
+  Click a pilgrim ... the camera follows that pilgrim (F goes back to the group)
   Ctrl+Z ............ undo your last edit (a brush stroke, Bridge or Tunnel); Echo comes back. Up to 8.
   Space ............. STOP / GO: halt the pilgrims, shape their road, then send them on
   Enter ............. begin     R ... restart after game over     Esc ... pause menu (controls, graphics, fullscreen, volume, camera sensitivity, restart, quit)
@@ -65,3 +67,10 @@ NEW (backlog)
   Click to jump: click a stuck pilgrim's "?" (over their head or at the screen edge) or the beacon's edge arrow and the camera moves there (F follows the group again).
   Compass: the strip at the top centre turns with the camera: N/E/S/W, the beacon, numbered guide lanterns, lost pilgrims, and the distance to the beacon.
   Settings > Experimental (Esc): every new feature has an On/Off switch there; changes apply after Restart.
+
+NEW: Mouse controls (left side dock)
+  Every toggle has a button: game speed 1x / 2x / 3x, Follow group, Walkable ground, camera Up / Down (hold),
+  Undo, Menu.  The highlighted button is the mode that is on.
+  Game speed now speeds up the pilgrims, the Hush and Echo, not the camera or the music.  At 2x Echo
+  returns four times as fast per second, at 3x nine times.
+  Soundtrack: four 3-4 minute fantasy/chiptune/funk songs (tools/make_music.py) play as a shuffled playlist with crossfades, at normal speed whatever the game speed; the Hush muffles them, "Dawn at the Crown" plays once the Crown is lit. The old pilgrim drones are now a faint choir under the music.
