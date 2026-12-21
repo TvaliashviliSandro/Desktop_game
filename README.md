@@ -10,7 +10,7 @@ The build is an early prototype, cross-compiled from Linux and not yet tested on
 
 ## The journey
 
-Nine beacons through three regions (the Foothills of Ash, the Pale Steps, the Silent Crown), each with its own sky, fog and dangers, and a line of story at every beacon. Lighting the ninth, **The Crown**, completes the pilgrimage; you can then keep climbing endlessly. Each pilgrim has a name and a look of their own, and the first four have roles: **Lampbearer** (keeps shades away), **Scout** (fast), **Elder** (extra Echo at beacons) and **Child** (calms the others). Guide lanterns (key 6) steer their route; glowing dots on the ground show where they're about to walk.
+Nine beacons through three regions (the Foothills of Ash, the Pale Steps, the Silent Crown), each with its own sky, fog and dangers, and a line of story at every beacon. Lighting the ninth, **The Crown**, completes the pilgrimage; you can then keep climbing endlessly. Each pilgrim has a name and a look of their own, and the first four have roles: **Lampbearer** (keeps shades away), **Scout** (fast), **Elder** (extra Echo at beacons) and **Child** (calms the others). The mountain fights back with **Hush surges**, **blizzards** and **cracked ledges** that collapse under the group's weight. Guide lanterns (key 6) steer their route; glowing dots on the ground show where they're about to walk.
 
 ## How to play
 

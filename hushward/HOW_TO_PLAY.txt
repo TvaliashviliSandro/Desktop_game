@@ -33,6 +33,14 @@ THE JOURNEY
   Crown. Light the ninth, The Crown, to complete the pilgrimage; then keep climbing if you like.
   High up the snow is loose: shaping the mountain can start a small avalanche.
 
+DANGERS
+  Hush surges: "The Hush gathers itself below..." - a few seconds later the fog swells several
+  metres, then sinks back partway. Get them high, or Raise the ground under them.
+  Blizzards (Pale Steps and up): thick fog and sideways snow; pilgrims walk slower and Echo returns
+  at half speed until it passes.
+  Cracked ledges: dusty, cracked spots on the route collapse into a pit under the group's weight.
+  Raise the ground on one before they reach it to shore it up.
+
 THE PILGRIMS (point at one with the mouse to see their name and role)
   Lampbearer: a bright lantern; shades won't come near it.
   Scout: faster and braver.

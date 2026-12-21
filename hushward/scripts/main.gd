@@ -47,6 +47,7 @@ var audio: GameAudio
 var trails: Trails
 var guides: Guides
 var weather: Weather
+var dangers: Dangers
 
 var pilgrims: Array[Pilgrim] = []
 var beacons: Array[Beacon] = []
@@ -110,6 +111,11 @@ func _ready() -> void:
 	weather.game = self
 	if not _args.has("noweather"):
 		add_child(weather)
+
+	dangers = Dangers.new()
+	dangers.game = self
+	if not _args.has("nodangers"):
+		add_child(dangers)
 
 	guides = Guides.new()
 	guides.game = self
@@ -274,6 +280,18 @@ func _process(delta: float) -> void:
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-dangers") and _world_ready:
+		if _frame == 30:
+			beacons_lit = 2
+			_region = 1
+			dangers._next_surge = 1.0
+			dangers._next_storm = 1.0
+			dangers._make_ledge(pilgrim_centroid() + Vector3(0, -0.3, 0))
+			print("TEST dangers armed, hush=%.1f" % hush.level)
+		if _frame == 30 + 60 * 12:
+			print("TEST after 12 s: hush=%.1f surging=%s storm=%.2f fog=%.4f ledges=%d" % [hush.level, hush.is_surging(), dangers.storm, env.fog_density, dangers.ledges.size()])
+		if _frame == 30 + 60 * 30:
+			print("TEST after 30 s: hush=%.1f storm=%.2f" % [hush.level, dangers.storm])
 	if _args.has("test-region") and _world_ready and _frame == 20:
 		_update_region(3)
 	if _args.has("test-avalanche") and _world_ready and _frame == 30:
@@ -490,6 +508,10 @@ func _place_next_beacon(from: Vector3) -> void:
 	beacons.append(b)
 	current_beacon = b
 	_update_region(b.index)
+	if dangers.is_inside_tree():
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			if is_instance_valid(b):
+				dangers.scatter_ledges(pilgrim_centroid(), b.global_position))
 	boulders.scatter(from, best)
 
 
@@ -541,7 +563,7 @@ func _update_game(delta: float) -> void:
 		for p in pilgrims:
 			if p.is_alive() and not p.stuck and not p.is_in_group("stray"):
 				group_back = maxf(group_back, p.flat_distance_to_target())
-	echo = minf(echo_max, echo + delta * 0.9)  # the mountain slowly gathers its will
+	echo = minf(echo_max, echo + delta * 0.9 * (dangers.echo_factor() if dangers.is_inside_tree() else 1.0))  # the mountain slowly gathers its will
 
 	# Strays: lone pilgrims waiting on the mountainside join when the group passes.
 	for s in get_tree().get_nodes_in_group("stray"):

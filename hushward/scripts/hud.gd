@@ -34,6 +34,9 @@ const HINT_TIME := 9.0
 const TIP_INFO := {
 	"stuck": ["Lost the way", "tip_stuck"],
 	"refuse": ["They won't walk into the Hush", "tip_refuse"],
+	"surge": ["A Hush surge", "tip_refuse"],
+	"storm": ["Blizzard", "tip_echo"],
+	"ledge": ["Cracked ledge", "tip_stuck"],
 	"echo": ["Out of Echo", "tip_echo"],
 	"lit": ["A beacon is lit", "tip_lit"],
 	"shade": ["A shade is climbing", "tip_shade"],

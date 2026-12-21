@@ -40,11 +40,32 @@ func _process(delta: float) -> void:
 			recede_to = -INF
 	else:
 		level += rate * delta
+	# a surge: the Hush swells fast for a while, then sinks back partway
+	if _surge_t > 0.0:
+		_surge_t -= delta
+		level += _surge_rate * delta
+		if _surge_t <= 0.0:
+			recede(_surge_back)
 	var c := Vector3.ZERO
 	if follow:
 		c = follow.global_position
 	surface.global_position = Vector3(snappedf(c.x, 50.0), level, snappedf(c.z, 50.0))
 	fog.global_position = Vector3(surface.global_position.x, level - 30.0, surface.global_position.z)
+
+
+var _surge_t := 0.0
+var _surge_rate := 0.0
+var _surge_back := 0.0
+
+
+func surge(height: float, duration: float) -> void:
+	_surge_t = duration
+	_surge_rate = height / duration
+	_surge_back = height * 0.6
+
+
+func is_surging() -> bool:
+	return _surge_t > 0.0
 
 
 func recede(amount: float) -> void:

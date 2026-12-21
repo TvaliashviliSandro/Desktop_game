@@ -294,6 +294,8 @@ func _brush(delta: float) -> void:
 			vt.mode = VoxelTool.MODE_ADD
 			vt.sdf_strength = clampf(delta * 3.0, 0.0, 1.0)
 			vt.do_sphere(_hit_pos - _hit_normal * radius * 0.3, radius)
+			if game.dangers.is_inside_tree():
+				game.dangers.on_edit(_hit_pos, radius, true)  # raising shores up cracked ledges
 			_throttled_sfx("grind", -14.0)
 		Tool.SMOOTH:
 			vt.smooth_sphere(_hit_pos, radius * 1.3, 2)

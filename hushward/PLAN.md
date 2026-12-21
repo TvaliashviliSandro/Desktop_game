@@ -68,6 +68,17 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~14:40 UTC: Expansion 2 "more dangers" (user's choice)
+scripts/dangers.gd (Dangers, child of main; --nodangers disables; --test-dangers):
+- Hush surges (after beacon 1): every 80-120 s (shrinking per beacon) a 7 s warning, then
+  Hush.surge(6 + 1.5*lit m over 7 s), then it recedes 60% of that.
+- Blizzards (region >= 1): every 100-160 s, 30-45 s long; fog x4.5, sideways fast snow, wind pitch;
+  pilgrims x0.7 speed (Pilgrim reads dangers.speed_factor), Echo regen x0.5.
+- Cracked ledges (from the 2nd beacon on, 1-3 per leg along the navmesh route, placed 3 s after the
+  beacon): crack decal + dust; collapse when pilgrim-seconds on it exceed 5 (warning at 2):
+  digs a 3.2 m pit. The Raise brush within radius+2 m shores it up.
+- HUD tip titles for surge/storm/ledge. Bot seeds 1/3: lit 2/2 (seed 1 only 1 alive: harder).
+
 ### 2026-12-21 ~12:40 UTC: Expansion 1 (user: "works great!! now expand on it")
 - Journey with an end: REGIONS (main.gd) change every 3 beacons: region card (hud.region_card), fog
   colour/density, sky horizon, Hush tint, snow amount. STORY: one line per beacon lit.

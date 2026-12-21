@@ -320,6 +320,8 @@ func _physics_process(delta: float) -> void:
 				elif stamina < stamina_max * 0.25:
 					mul = 0.65
 				mul *= 1.0 + game.trails.worn(global_position) * 0.35  # worn paths are easier
+				if game.dangers.is_inside_tree():
+					mul *= game.dangers.speed_factor()  # blizzards slow everyone down
 				desired = to.normalized() * speed * mul
 		desired += _separation() * speed
 	
