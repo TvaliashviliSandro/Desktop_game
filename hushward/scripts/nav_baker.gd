@@ -112,9 +112,14 @@ func _bake() -> void:
 	var buf: VoxelBuffer = world.copy_box(origin, size)
 	main_thread_ms = (Time.get_ticks_usec() - t1) / 1000.0
 	_busy = true
+	var me: WeakRef = weakref(self)  # the scene may be freed (restart/quit) while the worker runs
+	var mesher_ref: VoxelMesherTransvoxel = world.mesher
 	WorkerThreadPool.add_task(func() -> void:
-		var faces: PackedVector3Array = world.faces_from_copy(buf)
-		_finish_bake.call_deferred(faces, origin, size, t0))
+		var faces: PackedVector3Array = mesher_ref.build_mesh_faces(buf)
+		(func() -> void:
+			var nb: Object = me.get_ref()
+			if nb != null:
+				nb.call("_finish_bake", faces, origin, size, t0)).call_deferred())
 
 
 func _finish_bake(faces: PackedVector3Array, origin: Vector3i, size: Vector3i, t0: int) -> void:

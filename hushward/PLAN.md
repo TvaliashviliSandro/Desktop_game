@@ -78,6 +78,10 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
   meshing now on WorkerThreadPool: main thread 1-3 ms per rebake. Editor + Windows template rebuilt.
   bootstrap.sh applies the patch.
 - End screen: metres climbed, beacons lit, pilgrims lost; best run saved to user://hushward_best.cfg.
+- Fixed: worker-thread bake result arriving after a restart (weakref guard).
+- OPEN BUG (pre-existing): every run aborts (SIGABRT, exit 134) *while quitting*, after the game is done.
+  Happens without Terrain3D too (--nofar). Suspects: Effekseer (leaked RIDs at exit) or ozz_godot.
+  Bisect by moving each addons/*/ *.gdextension aside. On Windows this may show a crash on quit.
 - NEXT: richer pilgrim behaviours (leader/follower, carrying the weak, singing to keep fear down),
   difficulty ramp across beacons, a 30-60 s trailer clip (movie mode) for the repo README.
 
