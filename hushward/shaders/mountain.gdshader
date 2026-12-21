@@ -88,7 +88,7 @@ void fragment() {
 	vec2 tuv = (wpos.xz - trail_rect.xy) / trail_rect.zw;
 	if (tuv.x > 0.0 && tuv.y > 0.0 && tuv.x < 1.0 && tuv.y < 1.0) {
 		float t = texture(trail_map, tuv).r * flatness;
-		col = mix(col, vec3(0.36, 0.30, 0.24), clamp(t, 0.0, 0.85));
+		col = mix(col, vec3(0.2, 0.15, 0.11), clamp(t, 0.0, 0.8));
 	}
 
 	// Ground swallowed by the Hush loses its colour

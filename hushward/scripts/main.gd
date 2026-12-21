@@ -17,6 +17,7 @@ var viewer: VoxelViewer
 var boulders: Boulders
 var far: FarLands
 var audio: GameAudio
+var trails: Trails
 
 var pilgrims: Array[Pilgrim] = []
 var beacons: Array[Beacon] = []
@@ -70,6 +71,10 @@ func _ready() -> void:
 	viewer.view_distance = 224
 	viewer.requires_collisions = true
 	spirit.add_child(viewer)
+
+	trails = Trails.new()
+	trails.game = self
+	add_child(trails)
 
 	audio = GameAudio.new()
 	audio.game = self
@@ -264,6 +269,7 @@ func begin_journey() -> void:
 	if started:
 		return
 	started = true
+	trails.recenter(pilgrim_centroid())
 	audio.start()
 	hush.rate = 0.045
 	hud.hide_title()

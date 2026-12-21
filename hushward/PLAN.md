@@ -76,8 +76,9 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
 - Pause menu on Esc (controls help, Graphics High/Low, Restart, Quit); Esc no longer quits instantly.
 - Readability: cool shadowless fill light + ambient 1.3 so shadowed slopes are not pure black.
 - Tunnel tool checked rendered (--test-tunnel): shots/v7_tunnel.png.
-- NEXT: ozz-animation stretch (GDExtension wrapping ozz runtime) OR richer pilgrim behaviours;
-  trails (worn paths) are still unimplemented in code (shader supports trail_map).
+- Worn trails done (scripts/trails.gd): feet wear a 512 px / 256 m trail map following the group;
+  shader draws it brown; pilgrims walk up to 35% faster on worn ground. shots/v8_trails.png.
+- NEXT: ozz-animation stretch (GDExtension wrapping ozz runtime) OR richer pilgrim behaviours.
 
 ### 2026-12-21 02:00 UTC
 - M8 audio: tools/make_audio.py synthesises everything (8 pilgrim voices on a D minor pentatonic chord,

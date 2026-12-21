@@ -231,6 +231,7 @@ func _physics_process(delta: float) -> void:
 					mul = 1.35
 				elif stamina < stamina_max * 0.25:
 					mul = 0.65
+				mul *= 1.0 + game.trails.worn(global_position) * 0.35  # worn paths are easier
 				desired = to.normalized() * speed * mul
 		desired += _separation() * speed
 	
@@ -462,6 +463,8 @@ func _animate(delta: float, spd: float) -> void:
 	var moving := spd > 0.2
 	if moving:
 		_walk_phase += delta * spd * 3.2
+		if is_on_floor():
+			game.trails.wear(global_position, Trails.WEAR * delta * spd)
 		var face := Vector3(velocity.x, 0, velocity.z)
 		if face.length() > 0.1:
 			var yaw := atan2(-face.x, -face.z)
