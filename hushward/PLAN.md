@@ -78,7 +78,11 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
 - Tunnel tool checked rendered (--test-tunnel): shots/v7_tunnel.png.
 - Worn trails done (scripts/trails.gd): feet wear a 512 px / 256 m trail map following the group;
   shader draws it brown; pilgrims walk up to 35% faster on worn ground. shots/v8_trails.png.
-- NEXT: ozz-animation stretch (GDExtension wrapping ozz runtime) OR richer pilgrim behaviours.
+- 02:15: a subagent is building ozz-animation as a GDExtension (addons/ozz_godot: OzzPilgrimAnimator with
+  ozz-built walk/idle/sing + blending, OzzPilgrimRig skinned robe mesh; Linux + Windows). Notes will be in
+  tools/ozz_notes.md. When done: swap Pilgrim's procedural body for OzzPilgrimRig (keep fallback),
+  bin/ is gitignored, add the Windows dll to the release, commit.
+- NEXT after that: richer pilgrim behaviours (leader/follower, helping each other), Hush shades.
 
 ### 2026-12-21 02:00 UTC
 - M8 audio: tools/make_audio.py synthesises everything (8 pilgrim voices on a D minor pentatonic chord,
