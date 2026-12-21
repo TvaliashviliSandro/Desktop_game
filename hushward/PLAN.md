@@ -77,6 +77,9 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
   (tools/voxel_build_mesh_faces.patch: VoxelMesher.build_mesh_faces -> triangle positions, no GPU mesh),
   meshing now on WorkerThreadPool: main thread 1-3 ms per rebake. Editor + Windows template rebuilt.
   bootstrap.sh applies the patch.
+- End screen: metres climbed, beacons lit, pilgrims lost; best run saved to user://hushward_best.cfg.
+- NEXT: richer pilgrim behaviours (leader/follower, carrying the weak, singing to keep fear down),
+  difficulty ramp across beacons, a 30-60 s trailer clip (movie mode) for the repo README.
 
 ### 2026-12-21 02:40 UTC check-in
 - Hush shades (scripts/shade.gd): after beacon 1, every 30-40 s (max 3) a shade appears on the lowest

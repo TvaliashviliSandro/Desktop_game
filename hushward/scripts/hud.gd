@@ -102,7 +102,17 @@ func hide_title() -> void:
 
 
 func show_game_over() -> void:
-	over.text = "The last lantern has gone quiet.\nBeacons lit: %d\n\nPress R to begin again." % game.beacons_lit
+	var lines := "The last lantern has gone quiet.\n\nThey climbed %d m and lit %d beacon%s.\n%d lantern-bearer%s went quiet along the way." % [
+		int(game.max_climb), game.beacons_lit, "" if game.beacons_lit == 1 else "s",
+		game.pilgrims_lost, "" if game.pilgrims_lost == 1 else "s"]
+	if game.best.get("new", false):
+		lines += "\nA new best."
+	elif game.best.has("beacons"):
+		lines += "\nBest: %d beacons, %d m." % [game.best["beacons"], int(game.best["climb"])]
+	over.text = lines + "\n\nPress R to begin again."
+	over.size = Vector2(1200, 300)
+	over.position = Vector2(-600, -170)
+	tools.visible = false
 	over.visible = true
 
 

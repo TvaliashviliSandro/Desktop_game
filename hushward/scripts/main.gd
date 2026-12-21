@@ -39,6 +39,8 @@ var _wait_frames := 0
 var _stray_t := 30.0
 var _shade_t := 45.0
 var shades_crushed := 0
+var max_climb := 0.0
+var best := {}
 var _sing_t := -1.0
 var _next_index := 0
 
@@ -212,6 +214,11 @@ func _process(delta: float) -> void:
 		current_beacon.light()
 		spirit.following = false
 		spirit.focus = current_beacon.global_position
+	if _args.has("test-gameover") and _world_ready and _frame == 20:
+		beacons_lit = 2
+		max_climb = 41.0
+		for p in pilgrims.duplicate():
+			p._be_quieted()
 	if _args.has("test-shade") and _world_ready and _frame == 20:
 		var sh := Shade.new()
 		sh.game = self
@@ -401,8 +408,10 @@ func _update_game(delta: float) -> void:
 			_send_pilgrims_to(current_beacon)
 			hud.message("A new beacon wakes, higher up.", 3.0)
 
+	max_climb = maxf(max_climb, pilgrim_centroid().y - _spawn_point.y) if pilgrims_alive() > 0 else max_climb
 	if pilgrims_alive() == 0:
 		game_over = true
+		_save_best()
 		hush.rate = 0.4
 		hud.show_game_over()
 
@@ -481,6 +490,21 @@ func _on_pilgrim_lost(p: Pilgrim) -> void:
 	pilgrims_lost += 1
 	audio.sfx("quiet", -4.0)
 	hud.message("%s has gone quiet." % p.display_name, 4.0)
+
+
+const BEST_PATH := "user://hushward_best.cfg"
+
+
+func _save_best() -> void:
+	var cf := ConfigFile.new()
+	cf.load(BEST_PATH)
+	var prev_b := int(cf.get_value("best", "beacons", 0))
+	var prev_c := float(cf.get_value("best", "climb", 0.0))
+	best = {"beacons": prev_b, "climb": prev_c, "new": beacons_lit > prev_b or (beacons_lit == prev_b and max_climb > prev_c)}
+	if best["new"]:
+		cf.set_value("best", "beacons", beacons_lit)
+		cf.set_value("best", "climb", max_climb)
+		cf.save(BEST_PATH)
 
 
 func spend_echo(amount: float) -> bool:
