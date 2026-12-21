@@ -121,13 +121,8 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
 	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.05, 0.07, 0.14)
-	sm.sky_horizon_color = Color(0.32, 0.33, 0.42)
-	sm.ground_bottom_color = Color(0.02, 0.02, 0.03)
-	sm.ground_horizon_color = Color(0.2, 0.2, 0.26)
-	sm.sun_angle_max = 8.0
-	sm.sky_energy_multiplier = 0.9
+	var sm := ShaderMaterial.new()  # stars, moon, veil, horizon glow (shaders/sky.gdshader)
+	sm.shader = load("res://shaders/sky.gdshader")
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -171,7 +166,7 @@ func _build_environment() -> void:
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 220.0
-	sun.rotation = Vector3(deg_to_rad(-28), deg_to_rad(140), 0)
+	sun.rotation = Vector3(deg_to_rad(-32), deg_to_rad(150), 0)
 	sun.light_volumetric_fog_energy = 0.6
 	add_child(sun)
 	# Faint, shadowless sky-fill from the opposite side: shadowed rock stays readable, not black.

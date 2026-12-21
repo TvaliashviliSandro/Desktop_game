@@ -85,7 +85,12 @@ terrain sharp/faceted, HUD and how-to-play have no visuals. All true. Fixes:
   shading, snow glitter. Hush sheet 4 km and edge-faded (no horizon line).
 - Subagents: pilgrim model v2 (addons/ozz_godot/pilgrim_rig.gd, 6k tris, robe/mantle/hood/sash/
   satchel/beads/crook staff/swinging lantern; the game light rides the rig lantern), props v2
-  (scripts/props/: RockMesh rocks, cairn+brazier beacons, soft beam shader, hooded shade), HUD v2.
+  (scripts/props/: RockMesh rocks, cairn+brazier beacons, soft beam shader, hooded shade), HUD v2
+  (scripts/ui/: status cluster with Echo arc, lantern icons, Hush gauge; icon tool bar; beacon and
+  stuck-pilgrim edge markers; tip cards; illustrated title/how-to-play; tabbed pause menu; game-over
+  card; scripts/ui/preview.gd renders UI quickly with fake data).
+- Night sky shader (shaders/sky.gdshader): stars, moon + halo at the light direction, veil band,
+  horizon glow.
 
 **WINDOWS DOWNLOAD (v0.1):** https://github.com/TvaliashviliSandro/Desktop_game/blob/windows-build/Hushward-windows.zip
 (GitHub releases are not permitted for this session; builds go on the `windows-build` branch.

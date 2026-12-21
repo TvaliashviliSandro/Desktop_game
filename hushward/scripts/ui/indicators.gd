@@ -30,8 +30,21 @@ func _project(cam: Camera3D, p: Vector3) -> Dictionary:
 		# mirror through the centre so the arrow still points the right way round
 		var c := size * 0.5
 		sp = c - (sp - c) * 1000.0
-	var inner := _safe_rect()
-	return {"pos": sp, "on": not behind and inner.has_point(sp)}
+	var on := not behind and Rect2(Vector2(30, 30), size - Vector2(60, 60)).has_point(sp)
+	for r in _panel_rects():
+		if r.has_point(sp):
+			on = false  # hidden under a HUD panel: show it at the edge of the safe area instead
+	return {"pos": sp, "on": on}
+
+
+## The HUD panels markers must never cover (design space).
+func _panel_rects() -> Array[Rect2]:
+	var tw := UiToolBar.PAD * 2 + UiToolBar.TILE.x * 5 + UiToolBar.GAP * 4 + 18 + UiToolBar.BRUSH_W
+	var th := UiToolBar.TILE.y + UiToolBar.PAD * 2 + 36.0
+	return [
+		Rect2(28, 26, UiStatus.W, UiStatus.H).grow(24.0),
+		Rect2(size.x * 0.5 - tw * 0.5, size.y - 22.0 - th, tw, th).grow(24.0),
+	]
 
 
 ## Where edge markers live: clear of the status panel (top) and the tool bar (bottom).
@@ -86,7 +99,7 @@ func _draw_beacon_marker(pos: Vector2, col: Color, text: String) -> void:
 	UiKit.draw_glow(self, c, 26.0, Color(col, 0.35))
 	var d := PackedVector2Array([c + Vector2(0, -11), c + Vector2(9, 0), c + Vector2(0, 11), c + Vector2(-9, 0)])
 	UiKit.poly(self, d, Color(col, 0.9), Color(1, 1, 1, 0.8), 1.4)
-	_pill(c + Vector2(0, -34), text, col)
+	_pill(c + Vector2(0, -34), text, col, true)
 
 
 func _draw_edge_arrow(target: Vector2, col: Color, text: String) -> void:
@@ -131,14 +144,19 @@ func _pill_w(text: String) -> float:
 	return UiKit.font(1, 2).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 24.0
 
 
-func _pill(c: Vector2, text: String, col: Color) -> void:
+func _pill(c: Vector2, text: String, col: Color, free := false) -> void:
 	var f := UiKit.font(1, 2)
 	var fs := 12
 	var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var r := Rect2(c - Vector2(tw * 0.5 + 12, 12), Vector2(tw + 24, 24))
 	var sr := _safe_rect().grow_individual(EDGE - 12.0, 0.0, EDGE - 12.0, 0.0)
+	if free:
+		sr = Rect2(Vector2(8, 8), size - Vector2(16, 16))
 	r.position.x = clampf(r.position.x, sr.position.x, sr.end.x - r.size.x)
 	r.position.y = clampf(r.position.y, sr.position.y, sr.end.y - r.size.y)
+	for pr in _panel_rects():
+		if pr.intersects(r):
+			r.position.y = pr.end.y + 4.0 if r.get_center().y > pr.get_center().y or pr.position.y < 100.0 else pr.position.y - r.size.y - 4.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.03, 0.04, 0.07, 0.8)
 	sb.set_corner_radius_all(12)
