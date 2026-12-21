@@ -141,6 +141,11 @@ func _bake() -> void:
 
 
 func _finish_bake(faces: PackedVector3Array, origin: Vector3i, size: Vector3i, t0: int) -> void:
+	# Every WorkerThreadPool task must be collected, or Godot frees it at shutdown after the script
+	# it points to is gone (that was the crash on quit).
+	if _task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task_id)
+		_task_id = -1
 	if OS.get_cmdline_user_args().has("--trace") or OS.get_cmdline_user_args().has("--bot"):
 		print("NAVCOST size=%s main_copy=%.1fms faces=%d" % [size, main_thread_ms, faces.size()])
 	var source := NavigationMeshSourceGeometryData3D.new()
@@ -155,7 +160,6 @@ func _finish_bake(faces: PackedVector3Array, origin: Vector3i, size: Vector3i, t
 
 
 func _on_baked(nm: NavigationMesh, t0: int) -> void:
-	_task_id = -1
 	if nm == _baking_nm:
 		_baking_nm = null
 	region.navigation_mesh = nm
