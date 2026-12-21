@@ -33,6 +33,7 @@ var _args := {}
 var _frame := 0
 var _spawn_point := Vector3.ZERO
 var _world_ready := false
+var _wait_frames := 0
 var _stray_t := 30.0
 var _sing_t := -1.0
 var _next_index := 0
@@ -192,14 +193,20 @@ func _process(delta: float) -> void:
 
 
 func _try_start_world() -> void:
-	var box := AABB(_spawn_point - Vector3(40, 30, 40), Vector3(80, 60, 80))
-	if not world.terrain.is_area_meshed(box):
+	var box := AABB(_spawn_point - Vector3(16, 12, 16), Vector3(32, 24, 32))
+	_wait_frames += 1
+	# Prefer to wait for visuals, but never forever: some spots never report as meshed.
+	if not world.terrain.is_area_meshed(box) and _wait_frames < 300:
+		if _args.has("trace") and _wait_frames % 120 == 0:
+			print("WAIT meshing around %s (frame %d)" % [_spawn_point, _wait_frames])
 		return
 	var space := get_world_3d().direct_space_state
 	# Collision streams in after visuals: wait until the whole spawn ring is solid.
 	for i in 9:
 		var a := TAU * i / 8.0
-		if is_nan(world.ground_hit(cos(a) * 6.0, sin(a) * 6.0, space)):
+		if is_nan(world.ground_hit(_spawn_point.x + cos(a) * 6.0, _spawn_point.z + sin(a) * 6.0, space)):
+			if _args.has("trace") and _wait_frames % 120 == 0:
+				print("WAIT collision around %s (frame %d)" % [_spawn_point, _wait_frames])
 			return
 	_world_ready = true
 	_spawn_point.y = world.surface_y(_spawn_point.x, _spawn_point.z, space)
@@ -246,15 +253,22 @@ func _add_pilgrim(pos: Vector3) -> Pilgrim:
 
 func _place_next_beacon(from: Vector3) -> void:
 	var space := get_world_3d().direct_space_state
+	var idx := beacons.size()
+	var spacing := minf(55.0 + idx * 12.0, 100.0)
 	var dir_angle := rng.randf_range(-0.55, 0.55)
-	var guess := from + Vector3(sin(dir_angle), 0, -cos(dir_angle)) * BEACON_SPACING
-	# choose a high spot near the guess: cairns stand on shoulders and summits
+	var guess := from + Vector3(sin(dir_angle), 0, -cos(dir_angle)) * spacing
+	# Later cairns stand on shoulders and summits. The first one is a gentle introduction:
+	# only a little higher than the camp, on fairly level ground.
+	var want_y := from.y + 8.0 if idx == 0 else INF
 	var best := guess
 	var best_y := -INF
+	var best_score := INF
 	for i in 14:
 		var c := guess + Vector3(rng.randf_range(-22, 22), 0, rng.randf_range(-22, 22))
 		var y := world.generated_height(c.x, c.z)
-		if y > best_y:
+		var score := -y if want_y == INF else absf(y - want_y) + absf(world.generated_height(c.x + 3, c.z) - y) * 3.0
+		if score < best_score:
+			best_score = score
 			best_y = y
 			best = c
 	best.y = best_y
@@ -358,6 +372,7 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 	if not current_beacon.is_lit:
 		current_beacon.light()
 		beacons_lit += 1
+		_bot_last_d = -1.0
 		echo = minf(echo_max, echo + 25.0)
 		hush.recede(5.0)
 		hush.rate += 0.012
@@ -489,25 +504,43 @@ func _test_boulder() -> void:
 ## reachable point toward the beacon with the real Bridge tool (paying Echo). Proves solvability.
 var _bot_t := 0.0
 var bot_actions := 0
+var _bot_last_d := -1.0
+var _bot_swing := 0
 func _bot(delta: float) -> void:
 	_bot_t -= delta
 	if _bot_t > 0.0 or not started or game_over or current_beacon == null or current_beacon.is_lit:
 		return
 	_bot_t = 3.0
 	var alive := pilgrims.filter(func(p): return p.is_alive())
-	if alive.is_empty() or alive.any(func(p): return not p.stuck):
-		return
-	var lead: Pilgrim = alive[0]
+	if alive.is_empty() or alive.filter(func(p): return p.stuck).size() * 2 < alive.size():
+		return  # act when most are stuck
+	var lead: Pilgrim = alive.filter(func(p): return p.stuck)[0]
 	var a: Vector3 = lead.agent.get_final_position() - Vector3(0, 0.6, 0)
-	var b: Vector3 = current_beacon.global_position
-	# bridge at most 24 m at a time, and no steeper than ~30 degrees
-	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
-	var dist := minf(flat.length(), 24.0)
-	var end := a + flat.normalized() * dist
-	end.y = clampf(b.y, a.y - dist * 0.55, a.y + dist * 0.55)
+	var goal: Vector3 = current_beacon.global_position
+	var d_now := Vector2(a.x - goal.x, a.z - goal.z).length()
+	# Did the last action help? If not, swing the direction for the next try.
+	if _bot_last_d >= 0.0 and d_now > _bot_last_d - 1.5:
+		_bot_swing += 1
+	else:
+		_bot_swing = 0
+	_bot_last_d = d_now
+	var swings := [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]
+	var ang: float = swings[_bot_swing % swings.size()]
+	var flat := Vector3(goal.x - a.x, 0, goal.z - a.z).normalized().rotated(Vector3.UP, ang)
+	var dist := minf(d_now, 18.0)
+	var end := a + flat * dist
+	end.y = clampf(goal.y, a.y - dist * 0.5, a.y + dist * 0.5)
+	# Rock along the way -> tunnel; air -> bridge.
+	var solid := 0
+	for i in 9:
+		var p := a.lerp(end, (i + 1) / 10.0) + Vector3(0, 1.2, 0)
+		if world.tool.get_voxel_f(Vector3i(p.floor())) < 0.0:
+			solid += 1
 	var before := echo
-	var mid := (a + end) * 0.5 + Vector3(0, -0.6, 0)
-	var sdf_before := world.tool.get_voxel_f(Vector3i(mid))
-	spirit._do_bridge(a, end)
+	var kind := "tunnel" if solid >= 3 else "bridge"
+	if kind == "tunnel":
+		spirit.do_tunnel(a, end)
+	else:
+		spirit._do_bridge(a, end)
 	bot_actions += 1
-	print("BOT bridge #%d %s -> %s (echo %.0f -> %.0f) sdf_mid %.2f->%.2f bakes=%d editable=%s beacon=%s" % [bot_actions, a, end, before, echo, sdf_before, world.tool.get_voxel_f(Vector3i(mid)), nav.bake_count, world.tool.is_area_editable(AABB(a, Vector3.ZERO).expand(end).grow(3)), b])
+	print("BOT %s #%d swing=%.1f %s -> %s (echo %.0f -> %.0f) d=%.1f" % [kind, bot_actions, ang, a, end, before, echo, d_now])

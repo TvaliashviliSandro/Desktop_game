@@ -72,6 +72,17 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 01:30 UTC (check-in fired 00:40; earlier entries' clock labels ran ahead)
+- Seed 2 never started: the camp collision ring sampled around the world origin (bug), and some spots
+  never report is_area_meshed. Fixed + fallback after 5 s.
+- First beacon is now an introduction (55 m, ~8 m uphill, level ground); spacing grows to 100 m.
+- Stuck rule: at the end of the best route with the beacon unreachable = stuck (no jostle resets).
+- NEW TOOL 5 "Tunnel": drag A->B carves a walkable corridor (max ~28 deg). Bot picks tunnel vs bridge by
+  sampling rock along the line and swings direction when an action did not help.
+- Bot results, 30000 frames (8.3 min game time), beacons lit per seed 1-4: 2, 1, 3, 1 (before: 2, 0, 0, 1).
+- NEXT: M8 audio (procedural pilgrim song that grows with the group, silence in the Hush), pause menu,
+  rendered check of the Tunnel tool, then ozz-animation stretch.
+
 ### 2026-12-21 01:00 UTC
 - Test bot (`--bot`): plays with the real Bridge tool when all pilgrims are stuck. First full runs:
   lit 2 beacons (seed default). Found and fixed: pilgrims trapped inside rock (SDF check replaces an

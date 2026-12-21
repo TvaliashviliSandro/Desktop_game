@@ -396,6 +396,10 @@ func _think(delta: float) -> void:
 				_no_progress_t += delta * 2.0
 			if _no_progress_t > 7.0:
 				_set_stuck(true)
+			# At the end of the best route and the beacon is still out of reach: that's stuck.
+			elif game.nav.bake_count > 0 and not agent.is_target_reachable() \
+					and Vector2(global_position.x - agent.get_final_position().x, global_position.z - agent.get_final_position().z).length() < 2.5:
+				_set_stuck(true)
 		State.REST:
 			_rest_t += delta
 			if fear > 0.45 or (stamina > stamina_max * 0.8 and _rest_t > 2.0):

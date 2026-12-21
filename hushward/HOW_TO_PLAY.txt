@@ -8,9 +8,9 @@ You cannot move them. Shape the mountain so they can get through.
 Mouse
   Right-drag ........ turn the camera
   Wheel ............. zoom
-  Left mouse ........ use the tool (Bridge: press at one end, release at the other)
+  Left mouse ........ use the tool (Bridge/Tunnel: press at one end, release at the other)
 Keys
-  1 Carve  2 Raise  3 Bridge  4 Smooth
+  1 Carve  2 Raise  3 Bridge  4 Smooth  5 Tunnel (drag from start to end: a walkable passage)
   [ and ] ........... tool size
   W A S D ........... move the camera      Q / E rotate
   F ................. follow the pilgrims

@@ -4,9 +4,9 @@ extends Node3D
 ## Controls: WASD pan, right-drag orbit, wheel zoom, 1-4 tools, [ ] radius, F follow pilgrims,
 ## left mouse to shape. Bridge tool: press at start, release at end.
 
-enum Tool { CARVE, RAISE, BRIDGE, SMOOTH }
-const TOOL_NAMES := ["Carve", "Raise", "Bridge", "Smooth"]
-const TOOL_COST := [3.0, 4.0, 0.9, 1.0]  # per application (bridge: per metre)
+enum Tool { CARVE, RAISE, BRIDGE, SMOOTH, TUNNEL }
+const TOOL_NAMES := ["Carve", "Raise", "Bridge", "Smooth", "Tunnel"]
+const TOOL_COST := [3.0, 4.0, 0.9, 1.0, 1.1]  # per application (bridge, tunnel: per metre)
 
 var game: Node
 var camera: Camera3D
@@ -67,12 +67,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			distance = maxf(10.0, distance * 0.9)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			distance = minf(160.0, distance * 1.1)
-		elif mb.button_index == MOUSE_BUTTON_LEFT and tool == Tool.BRIDGE:
+		elif mb.button_index == MOUSE_BUTTON_LEFT and (tool == Tool.BRIDGE or tool == Tool.TUNNEL):
 			if mb.pressed and _hit:
 				_bridge_start = _hit_pos
 			elif not mb.pressed and _bridge_start != null:
 				if _hit:
-					_do_bridge(_bridge_start, _hit_pos)
+					if tool == Tool.BRIDGE:
+						_do_bridge(_bridge_start, _hit_pos)
+					else:
+						do_tunnel(_bridge_start, _hit_pos)
 				_bridge_start = null
 				bridge_line.visible = false
 	elif event is InputEventMouseMotion and _orbiting:
@@ -86,6 +89,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: tool = Tool.RAISE
 			KEY_3: tool = Tool.BRIDGE
 			KEY_4: tool = Tool.SMOOTH
+			KEY_5: tool = Tool.TUNNEL
 			KEY_BRACKETLEFT: radius = maxf(1.5, radius - 0.5)
 			KEY_BRACKETRIGHT: radius = minf(6.0, radius + 0.5)
 			KEY_F: following = true
@@ -121,10 +125,10 @@ func _process(delta: float) -> void:
 
 	_update_cursor(space)
 	_apply_t -= delta
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit and tool != Tool.BRIDGE and _apply_t <= 0.0:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit and tool != Tool.BRIDGE and tool != Tool.TUNNEL and _apply_t <= 0.0:
 		_apply_t = 0.12
 		_apply_tool()
-	if tool == Tool.BRIDGE and _bridge_start != null and _hit:
+	if (tool == Tool.BRIDGE or tool == Tool.TUNNEL) and _bridge_start != null and _hit:
 		_show_bridge_preview(_bridge_start, _hit_pos)
 
 
@@ -141,7 +145,7 @@ func _update_cursor(space: PhysicsDirectSpaceState3D) -> void:
 		_hit_normal = hit.normal
 		cursor.global_position = _hit_pos
 		cursor.scale = Vector3.ONE * radius
-		var c: Color = [Color(1.0, 0.5, 0.35, 0.2), Color(0.45, 1.0, 0.6, 0.2), Color(0.5, 0.75, 1.0, 0.2), Color(0.9, 0.9, 0.9, 0.15)][tool]
+		var c: Color = [Color(1.0, 0.5, 0.35, 0.2), Color(0.45, 1.0, 0.6, 0.2), Color(0.5, 0.75, 1.0, 0.2), Color(0.9, 0.9, 0.9, 0.15), Color(1.0, 0.75, 0.3, 0.2)][tool]
 		if game.echo < TOOL_COST[tool]:
 			c = Color(0.5, 0.5, 0.5, 0.1)
 		cursor_mat.albedo_color = c
@@ -179,6 +183,27 @@ func _do_bridge(a: Vector3, b: Vector3) -> void:
 		pts.append(p)
 	game.world.build_path(pts, 1.6)
 	game.on_terrain_edited((a + b) * 0.5, length * 0.5 + 3.0)
+
+
+## Tunnel: a walkable corridor carved from a to b. The floor follows the straight line between the
+## two points, limited to a ~28 degree slope so pilgrims can climb it.
+func do_tunnel(a: Vector3, b: Vector3) -> bool:
+	var flat := Vector2(b.x - a.x, b.z - a.z).length()
+	if flat < 1.0:
+		return false
+	var max_rise := flat * 0.53
+	b.y = clampf(b.y, a.y - max_rise, a.y + max_rise)
+	var length := a.distance_to(b)
+	if not game.spend_echo(length * TOOL_COST[Tool.TUNNEL]):
+		return false
+	game.world.tool.mode = VoxelTool.MODE_REMOVE
+	var n := maxi(2, int(length / 0.9))
+	for i in n + 1:
+		var p := a.lerp(b, float(i) / n)
+		game.world.tool.do_sphere(p + Vector3(0, 1.45, 0), 1.6)
+	Fx.burst(game, "ef_parts_hit01.efkefc", a, 0.1)
+	game.on_terrain_edited((a + b) * 0.5, length * 0.5 + 3.0)
+	return true
 
 
 func _show_bridge_preview(a: Vector3, b: Vector3) -> void:

@@ -40,8 +40,8 @@ func _ready() -> void:
 	tools = _label("", 17, Color(0.9, 0.92, 1.0, 0.9))
 	tools.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	tools.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tools.position = Vector2(-400, -54)
-	tools.size = Vector2(800, 30)
+	tools.position = Vector2(-500, -54)
+	tools.size = Vector2(1000, 30)
 	root.add_child(tools)
 
 	msg = _label("", 24, Color(1.0, 0.9, 0.75))
