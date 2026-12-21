@@ -76,8 +76,7 @@ func _ready() -> void:
 	cursor.size = Vector3(5, 6, 5)
 	cursor.upper_fade = 0.3
 	cursor.lower_fade = 0.3
-	cursor.emission_energy = 2.0
-	cursor.texture_emission = cursor.texture_albedo
+	# (no emission texture: its white RGB lit the whole projection box as a big glowing blob)
 	add_child(cursor)
 	cursor_glow = OmniLight3D.new()
 	cursor_glow.light_energy = 0.6

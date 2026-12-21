@@ -88,6 +88,15 @@ route; pilgrims ("wizards") didn't look good. Fixes:
 - 10:30: user: "wizards are same-looking blobs". Cause: all robes were the same dark grey. Now
   Pilgrim.LOOKS gives each pilgrim its own robe/hood/trim colours and height (0.72-0.9 scale);
   rig rim 0.4 so silhouettes read. main.gd warns (log + HUD) if ozz_godot didn't load.
+- 11:30: ROOT CAUSE of "same blobs": on the user's Windows PC the ozz_godot DLL does not load (Smart
+  App Control blocked unsigned DLLs; even after turning it off the pilgrims were still the fallback
+  cones). Fix that does not depend on the DLL: tools/bake_pilgrim_anim.gd records the ozz skeleton +
+  walk/idle/sing clips into addons/ozz_godot/baked_pilgrim_anim.bin; BakedPilgrimAnimator (GDScript,
+  same API) plays/blends them when the extension is missing. Export include_filter has *.bin.
+  Bottom-right status line shows build stamp + plugin status ("animation recorded" = fallback).
+  Also: cursor decal no longer has a white emission texture (it lit the whole box as a big blob);
+  snowflakes 7 cm with proximity/distance fade (were big white balls near the lens).
+  RE-BAKE the .bin whenever the C++ clips change.
 - Weather (scripts/weather.gd): CPU-particle snowfall around the camera + mist wisps on the Hush
   (GPUParticles did not draw under lavapipe; CPU particles are reliable everywhere).
 

@@ -104,9 +104,14 @@ func get_lantern_node() -> Node3D:
 
 
 func _build() -> void:
-	if _active or not ClassDB.class_exists("OzzPilgrimAnimator"):
+	if _active:
 		return
-	animator = ClassDB.instantiate("OzzPilgrimAnimator")
+	# ozz-animation (C++ GDExtension) when it loads; otherwise the same clips, recorded from ozz,
+	# played back in GDScript, so the pilgrims look and move the same on every PC.
+	if ClassDB.class_exists("OzzPilgrimAnimator"):
+		animator = ClassDB.instantiate("OzzPilgrimAnimator")
+	else:
+		animator = load("res://addons/ozz_godot/baked_pilgrim_animator.gd").new()
 	if animator == null or not animator.build_default_rig():
 		animator = null
 		return

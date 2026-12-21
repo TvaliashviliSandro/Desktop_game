@@ -106,7 +106,7 @@ func _ready() -> void:
 	var status := CanvasLayer.new()
 	status.layer = 20
 	var sl := Label.new()
-	var ok := func(c: String) -> String: return "ok" if ClassDB.class_exists(c) else "MISSING"
+	var ok := func(c: String) -> String: return "ok" if ClassDB.class_exists(c) else ("recorded" if c == "OzzPilgrimAnimator" else "MISSING")
 	sl.text = "Hushward %s   ·   animation %s   ·   effects %s   ·   far terrain %s" % [BuildInfo.BUILD,
 		ok.call("OzzPilgrimAnimator"), ok.call("EffekseerEmitter3D"), ok.call("Terrain3D")]
 	sl.add_theme_font_size_override("font_size", 13)
@@ -121,9 +121,8 @@ func _ready() -> void:
 
 	# Tell the player (and the log) if the ozz-animation plugin didn't load on this PC.
 	if not ClassDB.class_exists("OzzPilgrimAnimator"):
-		push_warning("Hushward: ozz_godot extension NOT loaded: pilgrims use the simple fallback body")
-		get_tree().create_timer(2.0).timeout.connect(func() -> void:
-			hud.message("Animated pilgrims are unavailable on this PC (plugin did not load).", 8.0))
+		push_warning("Hushward: ozz_godot extension NOT loaded")
+		print("Hushward: using the recorded ozz animation clips instead")
 	else:
 		print("Hushward: ozz_godot extension loaded")
 

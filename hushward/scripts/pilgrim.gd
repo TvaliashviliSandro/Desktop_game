@@ -118,14 +118,20 @@ func _build_visual() -> void:
 	add_child(body_pivot)
 
 	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.22, 0.2, 0.23).lerp(lantern_color, 0.08)
+	# fallback body (when the ozz animation plugin is missing): still this pilgrim's own colours
+	var look: Array = LOOKS[_look_index % LOOKS.size()]
+	cloth.albedo_color = look[0]
+	cloth.rim_enabled = true
+	cloth.rim = 0.4
+	cloth.rim_tint = 0.25
+	body_pivot.scale = Vector3.ONE * (0.92 + float(look[3]) * 0.16)
 	cloth.roughness = 0.95
 	cloak = MeshInstance3D.new()
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.12
 	cone.bottom_radius = 0.36
 	cone.height = 1.05
-	cone.radial_segments = 10
+	cone.radial_segments = 24
 	cloak.mesh = cone
 	cloak.material_override = cloth
 	cloak.position.y = 0.62
@@ -136,7 +142,9 @@ func _build_visual() -> void:
 	hood.radius = 0.17
 	hood.height = 0.38
 	head.mesh = hood
-	head.material_override = cloth
+	var hood_mat := cloth.duplicate() as StandardMaterial3D
+	hood_mat.albedo_color = look[1]
+	head.material_override = hood_mat
 	head.position.y = 1.22
 	body_pivot.add_child(head)
 	# face shadow: a dark disc inside the hood
@@ -205,10 +213,10 @@ func _build_visual() -> void:
 	staff.add_child(lantern)
 
 	# ozz-animation body: a skinned robed figure driven by ozz-sampled, ozz-blended clips.
-	if ClassDB.class_exists("OzzPilgrimAnimator"):
+	if true:  # ozz plugin, or the recorded ozz clips when the plugin can't load (see pilgrim_rig.gd)
 		rig = load("res://addons/ozz_godot/pilgrim_rig.gd").new()
 		# Every pilgrim looks different: their own robe, hood and trim colours, and height.
-		var look: Array = LOOKS[_look_index % LOOKS.size()]
+		look = LOOKS[_look_index % LOOKS.size()]
 		rig.scale = Vector3.ONE * (0.72 + float(look[3]) * 0.18)
 		rig.set("robe_color", look[0])
 		rig.set("hood_color", look[1])
@@ -218,6 +226,7 @@ func _build_visual() -> void:
 		rig.set("lantern_glow_energy", 2.2)  # a warm glass, not a white-hot blob
 		body_pivot.add_child(rig)
 		if rig.is_active():
+			body_pivot.scale = Vector3.ONE  # the rig carries its own height
 			for n in [cloak, head, foot_l, foot_r, staff.get_child(0), lantern_mesh]:
 				n.visible = false
 			# the real light rides the rig's own swinging crook lantern

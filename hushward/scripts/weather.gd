@@ -43,11 +43,16 @@ func _ready() -> void:
 	pm.scale_max = 1.4
 	gs.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.24, 0.24)
+	q.size = Vector2(0.07, 0.07)
 	var m := StandardMaterial3D.new()
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # lit flakes went black in the dark
+	m.proximity_fade_enabled = true  # no big white balls when a flake passes the lens
+	m.proximity_fade_distance = 1.0
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.5
+	m.distance_fade_max_distance = 4.0
 	m.albedo_color = Color(0.9, 0.94, 1.0, 0.95)
 	m.albedo_texture = _soft(1.0)
 	q.material = m
