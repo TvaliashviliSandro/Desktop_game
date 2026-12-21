@@ -77,6 +77,8 @@ var _stray_t := 30.0
 var _shade_t := 45.0
 var shades_crushed := 0
 var max_climb := 0.0
+var _base_y := 0.0  # height of the very first camp (climb is measured from here, also after Continue)
+var _loaded := {}  # the checkpoint this run continues from (SaveGame), or empty
 var group_back := 0.0  # distance to the beacon of the furthest-behind walking pilgrim
 var best := {}
 var _sing_t := -1.0
@@ -86,11 +88,21 @@ var _next_index := 0
 func _ready() -> void:
 	_parse_args()
 	rng.seed = int(_args.get("seed", "20261220"))
+	if _args.has("continue") and SaveGame.pending.is_empty():  # test: start from the saved checkpoint
+		SaveGame.pending = SaveGame.read()
+	if not SaveGame.pending.is_empty():
+		_loaded = SaveGame.pending
+		SaveGame.pending = {}
+		rng.seed = int(_loaded["seed"])
+		difficulty = int(_loaded.get("difficulty", difficulty))
 	_build_environment()
 
 	world = WorldTerrain.new()
 	add_child(world)
-	world.build(rng.seed)
+	if _loaded.is_empty():
+		world.build(rng.seed, "", str(SaveGame.read().get("edits", "")))  # keep the saved run's edits until a new checkpoint
+	else:
+		world.build(rng.seed, str(_loaded.get("edits", "")))
 
 	nav = NavBaker.new()
 	nav.world = world
@@ -175,6 +187,10 @@ func _ready() -> void:
 
 	# Find a flat starting meadow at the foot of the range.
 	_spawn_point = find_flat_site(Vector3.ZERO, 60.0, 40)
+	_base_y = _spawn_point.y
+	if not _loaded.is_empty():
+		_base_y = float(_loaded.get("base_y", _base_y))
+		_spawn_point = _loaded.get("group_pos", _loaded["lit_pos"] + Vector3(0, 0, 4.0))
 	var sy := _spawn_point.y
 	spirit.focus = _spawn_point
 	hush.level = sy - 26.0
@@ -524,12 +540,15 @@ func _try_start_world() -> void:
 			return
 	_world_ready = true
 	_spawn_point.y = world.surface_y(_spawn_point.x, _spawn_point.z, space)
-	_place_next_beacon(_spawn_point)
-	for i in START_PILGRIMS:
-		var a := TAU * i / START_PILGRIMS
-		var p := _spawn_point + Vector3(cos(a), 0, sin(a)) * 2.2
-		p.y = world.surface_y(p.x, p.z, space) + 0.3
-		_add_pilgrim(p)
+	if not _loaded.is_empty():
+		_restore_checkpoint(space)
+	else:
+		_place_next_beacon(_spawn_point)
+		for i in START_PILGRIMS:
+			var a := TAU * i / START_PILGRIMS
+			var p := _spawn_point + Vector3(cos(a), 0, sin(a)) * 2.2
+			p.y = world.surface_y(p.x, p.z, space) + 0.3
+			_add_pilgrim(p)
 	nav.cover(PackedVector3Array([_spawn_point, current_beacon.global_position]))
 	far.grass_near(_spawn_point, 2500)
 	_place_strays()
@@ -546,7 +565,11 @@ func begin_journey() -> void:
 	audio.start()
 	hush.rate = 0.045 * diff(0.75, 1.0, 1.25)
 	hud.hide_title()
-	hud.message("They climb. You are the mountain: shape a way for them.", 5.0)
+	if not _loaded.is_empty():
+		hush.rate = float(_loaded.get("hush_rate", hush.rate))
+		hud.message("The pilgrimage goes on from beacon %d." % beacons_lit, 5.0)
+	else:
+		hud.message("They climb. You are the mountain: shape a way for them.", 5.0)
 	_send_pilgrims_to(current_beacon)
 
 
@@ -588,17 +611,7 @@ func _place_next_beacon(from: Vector3) -> void:
 			best_y = y
 			best = c
 	best.y = best_y
-	var b := Beacon.new()
-	b.index = beacons.size()
-	# every third cairn is special
-	if b.index == CROWN_INDEX:
-		b.kind = Beacon.Kind.CROWN
-		b.scale = Vector3.ONE * 1.6
-	elif b.index % 3 == 2:
-		b.kind = Beacon.Kind.DEEP_BELL if (b.index / 3) % 2 == 0 else Beacon.Kind.GATHERING
-	add_child(b)
-	b.global_position = best
-	beacons.append(b)
+	var b := _make_beacon(beacons.size(), best)
 	current_beacon = b
 	_update_region(b.index)
 	if dangers.is_inside_tree():
@@ -606,6 +619,70 @@ func _place_next_beacon(from: Vector3) -> void:
 			if is_instance_valid(b):
 				dangers.scatter_ledges(pilgrim_centroid(), b.global_position))
 	boulders.scatter(from, best)
+
+
+func _make_beacon(index: int, pos: Vector3) -> Beacon:
+	var b := Beacon.new()
+	b.index = index
+	# every third cairn is special
+	if b.index == CROWN_INDEX:
+		b.kind = Beacon.Kind.CROWN
+		b.scale = Vector3.ONE * 1.6
+	elif b.index % 3 == 2:
+		b.kind = Beacon.Kind.DEEP_BELL if (b.index / 3) % 2 == 0 else Beacon.Kind.GATHERING
+	add_child(b)
+	b.global_position = pos
+	beacons.append(b)
+	return b
+
+
+## T1-05: start from a checkpoint (see SaveGame): the last lit beacon, the next one, the same pilgrims.
+func _restore_checkpoint(space: PhysicsDirectSpaceState3D) -> void:
+	var d := _loaded
+	var lit_i := int(d["lit"]) - 1
+	var lb := _make_beacon(lit_i, d["lit_pos"])
+	lb.light()
+	beacons_lit = int(d["lit"])
+	victory = lit_i >= CROWN_INDEX
+	var nb := _make_beacon(lit_i + 1, d["next_pos"])
+	current_beacon = nb
+	_update_region(nb.index)
+	boulders.scatter(lb.global_position, nb.global_position)
+	if dangers.is_inside_tree():
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			if is_instance_valid(nb):
+				dangers.scatter_ledges(pilgrim_centroid(), nb.global_position))
+	var ids: Array = d.get("pilgrims", [])
+	for i in ids.size():
+		var a := TAU * i / maxf(ids.size(), 1.0)
+		var p := _spawn_point + Vector3(cos(a), 0, sin(a)) * 2.2
+		p.y = world.surface_y(p.x, p.z, space) + 0.3
+		Pilgrim.restore_next = ids[i]
+		_add_pilgrim(p)
+		Pilgrim.restore_next = {}
+	echo = float(d.get("echo", echo))
+	hush.level = lb.global_position.y + float(d.get("hush_rel", -26.0))
+	pilgrims_lost = int(d.get("lost", 0))
+	max_climb = float(d.get("climb", 0.0))
+	rng.state = int(d.get("rng_state", rng.state))
+	print("CONTINUE from beacon %d with %d pilgrims (seed %d)" % [beacons_lit, ids.size(), rng.seed])
+
+
+func _write_checkpoint() -> void:
+	if beacons.size() < 2 or game_over:
+		return
+	var ids := []
+	for p in pilgrims:
+		if p.is_alive() and not p.is_in_group("stray"):
+			ids.append(p.identity())
+	var lit_b := beacons[-2]
+	world.save_edits()
+	SaveGame.write({
+		"seed": rng.seed, "rng_state": rng.state, "difficulty": difficulty,
+		"lit": beacons_lit, "lit_pos": lit_b.global_position, "next_pos": current_beacon.global_position,
+		"echo": echo, "hush_rel": hush.level - lit_b.global_position.y, "hush_rate": hush.rate,
+		"pilgrims": ids, "group_pos": pilgrim_centroid(), "edits": world.edits_file, "lost": pilgrims_lost, "climb": max_climb, "base_y": _base_y,
+	})
 
 
 ## Flattest ground near `center` (using the generator, so it works before chunks load).
@@ -687,14 +764,16 @@ func _update_game(delta: float) -> void:
 			if not _args.has("nofar"):
 				far.build_around((beacons[-2].global_position + current_beacon.global_position) * 0.5)
 			_send_pilgrims_to(current_beacon)
+			_write_checkpoint()
 			if current_beacon.kind == Beacon.Kind.CAIRN:
 				hud.message("A new beacon wakes, higher up.", 3.0)
 			else:
 				hud.message("Far above, a %s wakes." % Beacon.KIND_NAMES[current_beacon.kind], 3.5)
 
-	max_climb = maxf(max_climb, pilgrim_centroid().y - _spawn_point.y) if pilgrims_alive() > 0 else max_climb
+	max_climb = maxf(max_climb, pilgrim_centroid().y - _base_y) if pilgrims_alive() > 0 else max_climb
 	if pilgrims_alive() == 0:
 		game_over = true
+		SaveGame.erase()
 		_save_best()
 		hush.rate = 0.4
 		hud.show_game_over()
@@ -821,7 +900,7 @@ func _win() -> void:
 	victory = true
 	game_over = true  # pauses the journey (Hush stops) until the player chooses
 	hush.rate = 0.0
-	max_climb = maxf(max_climb, pilgrim_centroid().y - _spawn_point.y)
+	max_climb = maxf(max_climb, pilgrim_centroid().y - _base_y)
 	_save_best()
 	hud.show_game_over(true)
 
@@ -989,6 +1068,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_C:
 				if victory and game_over:
 					continue_endless()
+			KEY_L:
+				if _world_ready and not started and SaveGame.exists():
+					SaveGame.continue_run(get_tree())
 			KEY_R:
 				if game_over:
 					get_tree().reload_current_scene()

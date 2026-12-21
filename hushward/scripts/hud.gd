@@ -13,6 +13,7 @@ var tools: UiToolBar
 var marks: UiIndicators
 var compass: UiCompass       # T1-12, top centre (switch: Features "compass")
 var title: Control
+var continue_btn: Button  # title screen: continue from the checkpoint (only when a save exists)
 var over: Control
 var _over_box: VBoxContainer
 
@@ -358,6 +359,18 @@ func _build_title() -> void:
 	v.add_child(pr)
 	_prompt = pr
 	_gap(v, 16)
+	# T1-05: continue from the last checkpoint
+	var save := SaveGame.read()
+	if not save.is_empty():
+		var cb := Button.new()
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.text = "Continue   ·   %s      (L)" % SaveGame.summary(save)
+		UiKit.button_styles(cb, UiKit.WARM, true, 18)
+		cb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cb.pressed.connect(func() -> void: SaveGame.continue_run(get_tree()))
+		v.add_child(cb)
+		continue_btn = cb
+		_gap(v, 16)
 	var esc := UiKit.label("Esc at any time for controls and settings", 14, UiKit.TEXT_FAINT, 0, 1)
 	esc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(esc)
@@ -600,5 +613,7 @@ func _input(event: InputEvent) -> void:
 	# "click to begin": any left click while the title is up starts the journey
 	if title and title.visible and title.modulate.a > 0.5 and event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		if continue_btn and continue_btn.get_global_rect().has_point(mb.position):
+			return  # the Continue button handles this click
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and game and not game.started and game.has_method("begin_journey"):
 			game.begin_journey()

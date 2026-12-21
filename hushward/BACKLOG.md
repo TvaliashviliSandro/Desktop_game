@@ -21,8 +21,8 @@
 | U-01 Mouse dock: speed 1x/2x/3x, follow, walk view, camera up/down, undo, menu | DONE (user request) | extras/buttons.gd |
 | U-02 Free camera (R/C or PgUp/PgDn fly, stops at ground), click a pilgrim to follow it | DONE (user request) | spirit.gd |
 | U-03 Game speed only speeds the game: camera and music real-time, Echo regen x speed² | DONE (user request) | spirit.gd, main.gd |
-| U-04 Soundtrack: 3-4 min fantasy/arcade/funky tracks | in progress (music agent) | scripts/audio.gd, assets/music/ |
-| T1-05 save | not started | |
+| U-04 Soundtrack: 8 songs; calm fantasy set + Pale Steps in rotation, arcade songs retired | DONE | scripts/audio.gd, assets/music/, tools/make_music.py |
+| T1-05 Save & continue (checkpoint at each lit beacon, terrain edits kept in a per-run SQLite file) | DONE | scripts/save_game.gd, main.gd, world_terrain.gd |
 
 
 Everything here is **planned, not built yet**. Each idea has an ID so we can say "keep T1-03, drop T3-12".

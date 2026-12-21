@@ -74,3 +74,10 @@ NEW: Mouse controls (left side dock)
   Game speed now speeds up the pilgrims, the Hush and Echo, not the camera or the music.  At 2x Echo
   returns four times as fast per second, at 3x nine times.
   Soundtrack: four 3-4 minute fantasy/chiptune/funk songs (tools/make_music.py) play as a shuffled playlist with crossfades, at normal speed whatever the game speed; the Hush muffles them, "Dawn at the Crown" plays once the Crown is lit. The old pilgrim drones are now a faint choir under the music.
+  New calm fantasy songs (tools/make_music.py --set fantasy): "The Lantern Road", "Hollow of the Old Spells", "Procession to the Peaks" and "Embers Under Snow" - harp, flute, lute, cello, strings, choir and celesta - shuffle with "Pale Steps"; the upbeat "Lanterns Up the Ridge" and "Shades in the Snow" are no longer in the shuffle, and "Dawn at the Crown" plays only at victory.
+
+NEW: Save & continue
+  Each time a beacon is lit, the journey is saved (pilgrims, Echo, the Hush, and every change you made to the
+  mountain). On the title screen click "Continue" (or press L) to carry on from the last lit beacon.
+  Pressing Enter starts a fresh journey; the old save is replaced when that journey lights its first beacon.
+  When every lantern goes quiet, the save is gone.

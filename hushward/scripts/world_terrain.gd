@@ -14,7 +14,13 @@ var mesher: VoxelMesherTransvoxel
 var seed_value := 1337
 
 
-func build(p_seed: int) -> void:
+## Edited chunks of the current run are kept in their own file, so Continue (SaveGame) brings back the
+## player's bridges, stairs and tunnels. A new run gets a fresh file; old ones are cleaned up, except the
+## one the saved checkpoint needs.
+var edits_file := ""
+
+
+func build(p_seed: int, edits_name := "", keep_name := "") -> void:
 	seed_value = p_seed
 	generator = _make_generator()
 	mesher = VoxelMesherTransvoxel.new()
@@ -26,7 +32,17 @@ func build(p_seed: int) -> void:
 	terrain.name = "VoxelTerrain"
 	terrain.generator = generator
 	terrain.mesher = mesher
-	terrain.stream = VoxelStreamMemory.new()  # edits persist while chunks unload/reload
+	if edits_name == "":
+		edits_name = "hushward_world_%d.sqlite" % Time.get_unix_time_from_system()
+	edits_file = edits_name
+	var dir := ProjectSettings.globalize_path("user://")
+	for f in DirAccess.get_files_at(dir):
+		if f.begins_with("hushward_world_") and f != edits_name and f != keep_name:
+			DirAccess.remove_absolute(dir.path_join(f))
+	var db := dir.path_join(edits_name)
+	var st := VoxelStreamSQLite.new()  # edits persist while chunks unload/reload, and across Continue
+	st.database_path = db
+	terrain.stream = st
 	terrain.max_view_distance = 256
 	terrain.generate_collisions = true
 	terrain.collision_layer = 1
@@ -189,3 +205,9 @@ func extract_mesh(origin: Vector3i, size: Vector3i) -> Mesh:
 	buf.create(size.x + pad_min + pad_max, size.y + pad_min + pad_max, size.z + pad_min + pad_max)
 	tool.copy(origin - Vector3i(pad_min, pad_min, pad_min), buf, 1 << CHANNEL_SDF)
 	return mesher.build_mesh(buf, [])
+
+
+## Write every edited chunk still in memory to the edits file (called at each checkpoint).
+func save_edits() -> void:
+	terrain.save_modified_blocks()
+
