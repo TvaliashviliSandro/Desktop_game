@@ -228,8 +228,9 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_Q): yaw += delta * 1.6
 	if Input.is_key_pressed(KEY_E): yaw -= delta * 1.6
 	var lift := 0.0
-	if (Input.is_key_pressed(KEY_R) and not game.game_over) or Input.is_key_pressed(KEY_PAGEUP): lift += 1.0
-	if (Input.is_key_pressed(KEY_C) and not game.victory) or Input.is_key_pressed(KEY_PAGEDOWN): lift -= 1.0
+	if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_PAGEUP): lift += 1.0
+	# Ctrl flies down, but not while it is part of Ctrl+Z (undo)
+	if (Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_Z)) or Input.is_key_pressed(KEY_PAGEDOWN): lift -= 1.0
 	if move != Vector3.ZERO or lift != 0.0:
 		following = false
 		follow_target = null
@@ -242,9 +243,15 @@ func _process(delta: float) -> void:
 			follow_target = null
 			focus = game.pilgrim_centroid()
 	# free camera: anywhere, but the focus never goes into the mountain
-	var g: float = game.world.ground_hit(focus.x, focus.z, space, focus.y + 200.0)
+	# look for ground just below the focus only, so flying under a bridge or overhang doesn't pop it on top
+	var g: float = game.world.ground_hit(focus.x, focus.z, space, focus.y + 1.0)
 	if not is_nan(g) and focus.y < g + 0.5:
 		focus.y = g + 0.5
+	# never inside the rock (flying down into a hill, or panning into a slope): rise to open air
+	var tries := 0
+	while tries < 120 and game.world.tool.get_voxel_f(Vector3i((focus + Vector3.UP * 0.5).floor())) < 0.0:
+		focus.y += 0.5
+		tries += 1
 
 	# --- ease the rig toward the targets (frame-rate independent, real time)
 	if not _rig_ready:

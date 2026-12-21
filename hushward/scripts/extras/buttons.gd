@@ -3,7 +3,7 @@ extends Node
 ## A dock on the left edge of the screen, under the status panel:
 ##   SPEED     1x  2x  3x        (same as Tab / - / =)
 ##   VIEW      Follow group (F), Walkability (V)
-##   CAMERA    Fly up (R / PgUp), Fly down (C / PgDn)  — hold the button
+##   CAMERA    Fly up (Shift / PgUp), Fly down (Ctrl / PgDn)  — hold the button
 ##   EDIT      Undo (Ctrl+Z)
 ##   Menu (Esc)
 ## Stop / Go stays next to the tool bar. Buttons light up while their mode is on.
@@ -68,9 +68,9 @@ func setup() -> void:
 	row2.add_theme_constant_override("separation", 6)
 	col.add_child(row2)
 	_up = _btn("▲ Up", "")
-	_up.tooltip_text = "Hold to fly the camera up  (R or Page Up)"
+	_up.tooltip_text = "Hold to fly the camera up  (Shift or Page Up)"
 	_down = _btn("▼ Down", "")
-	_down.tooltip_text = "Hold to fly the camera down  (C or Page Down)"
+	_down.tooltip_text = "Hold to fly the camera down  (Ctrl or Page Down)"
 	_up.button_down.connect(func() -> void: _lift = 1.0)
 	_down.button_down.connect(func() -> void: _lift = -1.0)
 	_up.button_up.connect(func() -> void: _lift = 0.0)
@@ -215,3 +215,28 @@ func _self_test() -> void:
 	game.spirit.following = false
 	_on_follow()
 	print("TEST buttons: following %s" % game.spirit.following)
+	# fly keys: Shift up, Ctrl down
+	var sp = game.spirit
+	sp.following = false
+	var y0: float = sp.focus.y
+	var k := InputEventKey.new()
+	k.keycode = KEY_SHIFT
+	k.pressed = true
+	Input.parse_input_event(k)
+	await get_tree().create_timer(1.0).timeout
+	k = k.duplicate()
+	k.pressed = false
+	Input.parse_input_event(k)
+	var y1: float = sp.focus.y
+	k = InputEventKey.new()
+	k.keycode = KEY_CTRL
+	k.pressed = true
+	Input.parse_input_event(k)
+	await get_tree().create_timer(4.0).timeout
+	k = k.duplicate()
+	k.pressed = false
+	Input.parse_input_event(k)
+	var y2: float = sp.focus.y
+	var solid: bool = game.world.tool.get_voxel_f(Vector3i(sp.focus.floor())) < 0.0
+	print("TEST fly: shift %.1f -> %.1f, ctrl -> %.1f, inside rock: %s" % [y0, y1, y2, solid])
+

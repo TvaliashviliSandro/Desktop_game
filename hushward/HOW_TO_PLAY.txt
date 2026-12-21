@@ -18,7 +18,7 @@ Keys
   [ and ] ........... tool size
   W A S D ........... move the camera      Q / E rotate
   F ................. follow the whole group again
-  R / C ............. fly the camera up / down (also Page Up / Page Down). The camera is free; it only stops at the ground.
+  Shift / Ctrl ...... fly the camera up / down (also Page Up / Page Down). The camera is free; it only stops at the ground.
   Click a pilgrim ... the camera follows that pilgrim (F goes back to the group)
   Ctrl+Z ............ undo your last edit (a brush stroke, Bridge or Tunnel); Echo comes back. Up to 8.
   Space ............. STOP / GO: halt the pilgrims, shape their road, then send them on
