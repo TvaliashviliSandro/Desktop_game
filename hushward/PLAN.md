@@ -68,6 +68,25 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~09:00 UTC: refinement pass after the user's first real playtest (Windows)
+User feedback: world stops loading after beacon 3, camera janky, models terrible, tools not smooth,
+terrain sharp/faceted, HUD and how-to-play have no visuals. All true. Fixes:
+- STREAMING BUG: the VoxelViewer was a child of the Spirit node, which never moves (only its camera
+  did), so terrain only loaded within 224 m of the origin. Viewer now follows the camera focus
+  (verified: terrain meshed + collision 600 m north, --test-far).
+- Camera rewritten (scripts/spirit.gd): pivot/tilt/SpringArm3D rig, eased yaw/pitch/zoom/focus,
+  middle-drag pan, focus height glides; no ground-snapping jumps.
+- Tools: Carve/Raise/Smooth are continuous soft brushes (VoxelTool.grow_sphere, Echo per second),
+  sdf_scale 0.5; NO auto-smooth (it filled carved holes next to cliffs: measured with --test-brush
+  PROFILE). Bridge = flat-topped deck, Tunnel = smooth corridor with flatter floor. Decal ring cursor
+  and a glowing ribbon preview for Bridge/Tunnel.
+- Terrain: meshoptimizer simplification off (caused facets); terraced generator (lerp with stepify
+  7 m), smaller crag noise; shader with world-space relief bump on the real normal, curvature
+  shading, snow glitter. Hush sheet 4 km and edge-faded (no horizon line).
+- Subagents: pilgrim model v2 (addons/ozz_godot/pilgrim_rig.gd, 6k tris, robe/mantle/hood/sash/
+  satchel/beads/crook staff/swinging lantern; the game light rides the rig lantern), props v2
+  (scripts/props/: RockMesh rocks, cairn+brazier beacons, soft beam shader, hooded shade), HUD v2.
+
 **WINDOWS DOWNLOAD (v0.1):** https://github.com/TvaliashviliSandro/Desktop_game/blob/windows-build/Hushward-windows.zip
 (GitHub releases are not permitted for this session; builds go on the `windows-build` branch.
 To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, push.)

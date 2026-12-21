@@ -136,7 +136,7 @@ func _pill(c: Vector2, text: String, col: Color) -> void:
 	var fs := 12
 	var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var r := Rect2(c - Vector2(tw * 0.5 + 12, 12), Vector2(tw + 24, 24))
-	var sr := _safe_rect().grow(EDGE - 12.0)
+	var sr := _safe_rect().grow_individual(EDGE - 12.0, 0.0, EDGE - 12.0, 0.0)
 	r.position.x = clampf(r.position.x, sr.position.x, sr.end.x - r.size.x)
 	r.position.y = clampf(r.position.y, sr.position.y, sr.end.y - r.size.y)
 	var sb := StyleBoxFlat.new()

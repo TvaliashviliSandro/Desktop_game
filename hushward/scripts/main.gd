@@ -217,6 +217,32 @@ func _process(delta: float) -> void:
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-brush") and _world_ready:
+		var p0 := _spawn_point + Vector3(10, 0, -6)
+		if _frame == 10:
+			echo = 200.0
+			spirit.following = false
+			spirit.focus = p0
+			spirit.yaw = 0.8
+			spirit.pitch = -0.5
+			spirit.distance = 22.0
+			spirit.snap()
+		if _frame == 20 or _frame == 66:
+			var sp := get_world_3d().direct_space_state
+			var prof := []
+			for i in range(-12, 13):
+				var x := p0.x + i * 0.5
+				prof.append("%.2f" % world.ground_hit(x, p0.z, sp, p0.y + 30.0))
+			print("PROFILE %s: %s" % ["before" if _frame == 20 else "after", " ".join(prof)])
+		if _frame > 20 and _frame <= 65:
+			spirit.tool = Spirit.Tool.CARVE
+			spirit._hit_pos = Vector3(p0.x, world.surface_y(p0.x, p0.z, get_world_3d().direct_space_state), p0.z)
+			spirit._brush(1.0 / 30.0)
+		if _frame > 65 and _frame <= 110:
+			var p1 := p0 + Vector3(-7, 0, 3)
+			spirit.tool = Spirit.Tool.RAISE
+			spirit._hit_pos = Vector3(p1.x, world.surface_y(p1.x, p1.z, get_world_3d().direct_space_state), p1.z)
+			spirit._brush(1.0 / 30.0)
 	if _args.has("test-far") and _world_ready:
 		if _frame == 30:
 			spirit.following = false

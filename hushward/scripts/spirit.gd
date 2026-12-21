@@ -263,16 +263,16 @@ func _brush(delta: float) -> void:
 	vt.sdf_scale = 0.5
 	match tool:
 		Tool.CARVE:
+			# grow_sphere: soft falloff to the brush edge (no extra smoothing: near cliffs a blur
+			# pass pulled the cliff into the hole and filled it)
 			vt.mode = VoxelTool.MODE_REMOVE
 			vt.grow_sphere(_hit_pos, radius, 3.0 * delta)
-			vt.smooth_sphere(_hit_pos, radius * 1.2, 1)
 			_throttled_sfx("rumble", -14.0)
 			if randf() < delta * 4.0:
 				Fx.burst(game, "ef_parts_hit01.efkefc", _hit_pos, 0.04 * radius)
 		Tool.RAISE:
 			vt.mode = VoxelTool.MODE_ADD
 			vt.grow_sphere(_hit_pos, radius, 3.0 * delta)
-			vt.smooth_sphere(_hit_pos, radius * 1.2, 1)
 			_throttled_sfx("grind", -14.0)
 		Tool.SMOOTH:
 			vt.smooth_sphere(_hit_pos, radius * 1.3, 2)

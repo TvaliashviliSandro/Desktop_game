@@ -29,7 +29,7 @@ Every change costs **Echo** (the blue bar). Pilgrims reaching a beacon give Echo
 | [Auburn/FastNoiseLite](https://github.com/Auburn/FastNoiseLite) | Generates the mountain range, inside godot_voxel's graph generator |
 | [jrouwe/JoltPhysics](https://github.com/jrouwe/JoltPhysics) | Pilgrims' bodies and the rolling boulders (Godot's built-in Jolt) |
 | [recastnavigation/recastnavigation](https://github.com/recastnavigation/recastnavigation) | The pilgrims' and shades' pathfinding: navmesh rebuilt from the voxels after every edit |
-| [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer) | Simplifies the voxel terrain meshes (inside godot_voxel and Godot) |
+| [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer) | Built into godot_voxel and Godot. Its terrain simplification is switched off since v0.2: it merged the surface into large flat facets, and smooth terrain looks better |
 | [guillaumeblanc/ozz-animation](https://github.com/guillaumeblanc/ozz-animation) | Pilgrim animation: walk, idle and singing clips blended by ozz (own GDExtension) |
 | [TokisanGames/Terrain3D](https://github.com/TokisanGames/Terrain3D) | The distant ranges, pine forests and meadow grass |
 | [effekseer/EffekseerForGodot4](https://github.com/effekseer/EffekseerForGodot4) | Beacon fire and light pillars, carve bursts, lost-lantern wisps |
