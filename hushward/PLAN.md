@@ -72,6 +72,14 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 02:40 UTC check-in
+- Hush shades (scripts/shade.gd): after beacon 1, every 30-40 s (max 3) a shade appears on the lowest
+  walkable ground 18-40 m from the group and hunts the nearest lantern along the navmesh (1.25 m/s).
+  Contact drains a lantern in ~3 s. Killed by rolling boulders, repelled by lit beacons (18 m), and the
+  player can throw one off by Carving/Raising under it (+15 Echo). Bot defends too.
+- Bot, 4 seeds, 30000 frames: lit 3/1/2/1, 5-7 alive. shots/v10_shade.png.
+- HOW_TO_PLAY needs a line about shades (done in this commit).
+
 ### 2026-12-21 01:40 UTC check-in
 - Pause menu on Esc (controls help, Graphics High/Low, Restart, Quit); Esc no longer quits instantly.
 - Readability: cool shadowless fill light + ambient 1.3 so shadowed slopes are not pure black.

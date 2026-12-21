@@ -451,6 +451,17 @@ func _on_hard_landing(h: float) -> void:
 		_be_quieted()
 
 
+## A shade of the Hush is touching us: our light drains and we panic.
+func drain(delta: float) -> void:
+	if state == State.QUIETED:
+		return
+	quiet += delta / 3.2
+	fear = 1.0
+	if quiet >= 1.0:
+		print("LOST %s to a shade" % display_name)
+		_be_quieted()
+
+
 ## Hit by a rolling boulder.
 func struck(v: Vector3) -> void:
 	if state == State.QUIETED:

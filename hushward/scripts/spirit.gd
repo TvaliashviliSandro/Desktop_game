@@ -167,6 +167,12 @@ func _apply_tool() -> void:
 		Tool.SMOOTH:
 			game.world.smooth(_hit_pos, radius * 1.4)
 	game.on_terrain_edited(_hit_pos, radius * 1.5)
+	# The mountain shrugs: shaping the ground under a shade throws it off.
+	if tool == Tool.CARVE or tool == Tool.RAISE:
+		for sh in get_tree().get_nodes_in_group("shade"):
+			if (sh as Node3D).global_position.distance_to(_hit_pos) < radius + 1.5:
+				game.on_shade_crushed(sh)
+				sh.dissolve()
 
 
 func _do_bridge(a: Vector3, b: Vector3) -> void:

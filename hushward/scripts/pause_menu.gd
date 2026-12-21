@@ -32,7 +32,8 @@ func _ready() -> void:
 	help.text = "Right-drag: turn    Wheel: zoom    WASD: move    Q/E: rotate    F: follow\n" \
 		+ "1 Carve   2 Raise   3 Bridge   4 Smooth   5 Tunnel     [ ] tool size\n" \
 		+ "Bridge and Tunnel: press at one end, release at the other.\n" \
-		+ "\"?\" = a pilgrim can't find a way.   \"!\" = their only way leads into the Hush."
+		+ "\"?\" = a pilgrim can't find a way.   \"!\" = their only way leads into the Hush.\n" \
+		+ "Shades: Carve or Raise right under one to throw it off."
 	help.add_theme_font_size_override("font_size", 16)
 	help.add_theme_color_override("font_color", Color(0.78, 0.82, 0.95))
 	box.add_child(help)

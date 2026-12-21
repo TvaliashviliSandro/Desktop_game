@@ -37,6 +37,8 @@ var _spawn_point := Vector3.ZERO
 var _world_ready := false
 var _wait_frames := 0
 var _stray_t := 30.0
+var _shade_t := 45.0
+var shades_crushed := 0
 var _sing_t := -1.0
 var _next_index := 0
 
@@ -210,6 +212,14 @@ func _process(delta: float) -> void:
 		current_beacon.light()
 		spirit.following = false
 		spirit.focus = current_beacon.global_position
+	if _args.has("test-shade") and _world_ready and _frame == 20:
+		var sh := Shade.new()
+		sh.game = self
+		sh.add_to_group("shade")
+		add_child(sh)
+		sh.global_position = pilgrims[0].global_position + Vector3(3.0, 0, 2.0)
+		spirit.following = false
+		spirit.focus = sh.global_position
 	if _args.has("test-tunnel") and _world_ready and _frame == 20:
 		echo = 200.0
 		var a := _spawn_point + Vector3(0, -0.2, 0)
@@ -372,6 +382,13 @@ func _update_game(delta: float) -> void:
 				hud.message("%s joins the climb." % st.display_name, 3.0)
 				break
 
+	# Shades of the Hush start hunting once the first beacon is lit.
+	if beacons_lit > 0 and not _args.has("noshades"):
+		_shade_t -= delta
+		if _shade_t <= 0.0:
+			_shade_t = rng.randf_range(30.0, 40.0)
+			_spawn_shade()
+
 	# After a beacon is lit and the singing is done, move on.
 	if _sing_t >= 0.0:
 		_sing_t -= delta
@@ -388,6 +405,39 @@ func _update_game(delta: float) -> void:
 		game_over = true
 		hush.rate = 0.4
 		hud.show_game_over()
+
+
+func _spawn_shade() -> void:
+	if get_tree().get_nodes_in_group("shade").size() >= 3:
+		return
+	var c := pilgrim_centroid()
+	var map := get_world_3d().navigation_map
+	# Shades come from below: pick the lowest walkable ground near the group, out of sight.
+	var best := Vector3.INF
+	for i in 16:
+		var a := rng.randf() * TAU
+		var p := c + Vector3(cos(a), 0, sin(a)) * rng.randf_range(18.0, 40.0)
+		p.y = hush.level
+		var q := NavigationServer3D.map_get_closest_point(map, p)
+		var d := Vector2(q.x - c.x, q.z - c.z).length()
+		if d > 12.0 and d < 50.0 and q.y < c.y - 4.0 and (best == Vector3.INF or q.y < best.y):
+			best = q
+	if best == Vector3.INF:
+		return
+	var sh := Shade.new()
+	sh.game = self
+	sh.add_to_group("shade")
+	add_child(sh)
+	sh.global_position = best
+	hud.message("Something stirs below.", 3.0)
+	if _args.has("trace") or _args.has("bot"):
+		print("SHADE spawned at %s (group at %s)" % [best, c])
+
+
+func on_shade_crushed(_s: Node) -> void:
+	shades_crushed += 1
+	echo = minf(echo_max, echo + 15.0)
+	hud.message("The mountain throws off a shade.", 3.0)
 
 
 func _place_strays() -> void:
@@ -510,7 +560,7 @@ func _handle_test_capture() -> void:
 		if DisplayServer.get_name() != "headless":
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(str(_args["shot"]))
-		print("BOTSTATS actions=%d" % bot_actions)
+		print("BOTSTATS actions=%d shades=%d crushed=%d" % [bot_actions, get_tree().get_nodes_in_group("shade").size(), shades_crushed])
 		print("SHOT saved %s  fps=%d echo=%d alive=%d lit=%d hush=%.1f navbakes=%d last_bake_ms=%d" % [
 			_args["shot"], Engine.get_frames_per_second(), echo, pilgrims_alive(), beacons_lit,
 			hush.level, nav.bake_count, nav.last_bake_ms])
@@ -554,6 +604,18 @@ func _bot(delta: float) -> void:
 	if _bot_t > 0.0 or not started or game_over or current_beacon == null or current_beacon.is_lit:
 		return
 	_bot_t = 3.0
+	for sh in get_tree().get_nodes_in_group("shade"):
+		if not sh.dying and pilgrims.any(func(p): return p.is_alive() and p.global_position.distance_to(sh.global_position) < 8.0):
+			if spend_echo(3.0):
+				spirit._hit_pos = (sh as Node3D).global_position
+				spirit._hit_normal = Vector3.UP
+				world.dig(spirit._hit_pos - Vector3(0, 1.0, 0), 2.5)
+				for s2 in get_tree().get_nodes_in_group("shade"):
+					if (s2 as Node3D).global_position.distance_to(spirit._hit_pos) < 4.0:
+						on_shade_crushed(s2)
+						s2.dissolve()
+				print("BOT defends against a shade at %s" % spirit._hit_pos)
+				return
 	var alive := pilgrims.filter(func(p): return p.is_alive())
 	if alive.is_empty() or alive.filter(func(p): return p.stuck).size() * 2 < alive.size():
 		return  # act when most are stuck
