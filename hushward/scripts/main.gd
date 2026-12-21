@@ -16,6 +16,7 @@ var sun: DirectionalLight3D
 var viewer: VoxelViewer
 var boulders: Boulders
 var far: FarLands
+var audio: GameAudio
 
 var pilgrims: Array[Pilgrim] = []
 var beacons: Array[Beacon] = []
@@ -69,6 +70,10 @@ func _ready() -> void:
 	viewer.view_distance = 224
 	viewer.requires_collisions = true
 	spirit.add_child(viewer)
+
+	audio = GameAudio.new()
+	audio.game = self
+	add_child(audio)
 
 	hud = Hud.new()
 	hud.game = self
@@ -228,6 +233,7 @@ func begin_journey() -> void:
 	if started:
 		return
 	started = true
+	audio.start()
 	hush.rate = 0.045
 	hud.hide_title()
 	hud.message("They climb. You are the mountain: shape a way for them.", 5.0)
@@ -371,6 +377,7 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 	echo = minf(echo_max, echo + 12.0)
 	if not current_beacon.is_lit:
 		current_beacon.light()
+		audio.sfx("bell", -2.0)
 		beacons_lit += 1
 		_bot_last_d = -1.0
 		echo = minf(echo_max, echo + 25.0)
@@ -385,6 +392,7 @@ func _on_pilgrim_lost(p: Pilgrim) -> void:
 	if p.is_in_group("stray"):
 		return
 	pilgrims_lost += 1
+	audio.sfx("quiet", -4.0)
 	hud.message("%s has gone quiet." % p.display_name, 4.0)
 
 

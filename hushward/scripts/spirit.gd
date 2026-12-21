@@ -157,10 +157,12 @@ func _apply_tool() -> void:
 		return
 	match tool:
 		Tool.CARVE:
+			game.audio.sfx("rumble", -10.0, randf_range(0.85, 1.15))
 			# carve slightly into the surface so repeated clicks tunnel along the view
 			game.world.dig(_hit_pos - _hit_normal * radius * 0.35, radius)
 			Fx.burst(game, "ef_parts_hit01.efkefc", _hit_pos, 0.05 * radius)
 		Tool.RAISE:
+			game.audio.sfx("grind", -10.0, randf_range(0.85, 1.15))
 			game.world.raise(_hit_pos + _hit_normal * radius * 0.2, radius)
 		Tool.SMOOTH:
 			game.world.smooth(_hit_pos, radius * 1.4)
@@ -182,6 +184,7 @@ func _do_bridge(a: Vector3, b: Vector3) -> void:
 		var p := a.lerp(b, t) + Vector3(0, sin(t * PI) * length * 0.04 - 1.1, 0)
 		pts.append(p)
 	game.world.build_path(pts, 1.6)
+	game.audio.sfx("grind", -4.0, 0.8)
 	game.on_terrain_edited((a + b) * 0.5, length * 0.5 + 3.0)
 
 
@@ -202,6 +205,7 @@ func do_tunnel(a: Vector3, b: Vector3) -> bool:
 		var p := a.lerp(b, float(i) / n)
 		game.world.tool.do_sphere(p + Vector3(0, 1.45, 0), 1.6)
 	Fx.burst(game, "ef_parts_hit01.efkefc", a, 0.1)
+	game.audio.sfx("rumble", -3.0, 0.7)
 	game.on_terrain_edited((a + b) * 0.5, length * 0.5 + 3.0)
 	return true
 

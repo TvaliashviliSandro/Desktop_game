@@ -72,6 +72,13 @@ To update: rebuild zip per TOP PRIORITY steps 3-4, commit it on windows-build, p
 Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll: built with
 `scons platform=windows target=template_release arch=x86_64 use_mingw=yes -j4` in /home/user/deps/terrain3d.
 
+### 2026-12-21 02:00 UTC
+- M8 audio: tools/make_audio.py synthesises everything (8 pilgrim voices on a D minor pentatonic chord,
+  wind, bell, rumble, grind, quiet). scripts/audio.gd: a voice per living pilgrim, Song bus low-passed
+  as the Hush nears and silenced inside it; SFX for tools, beacons and losses.
+- Verified with Godot movie mode (`--write-movie x.avi --fixed-fps 30`): audio track analysed (song
+  swells in at 3-5 s, root D3). First gameplay clip: media/hushward_clip_v01.mp4.
+
 ### 2026-12-21 01:30 UTC (check-in fired 00:40; earlier entries' clock labels ran ahead)
 - Seed 2 never started: the camp collision ring sampled around the world origin (bug), and some spots
   never report is_area_meshed. Fixed + fallback after 5 s.
