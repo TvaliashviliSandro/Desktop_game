@@ -22,7 +22,21 @@ var _summary: Label
 var _vol_val: Label
 var _sens_val: Label
 
-const TAB_NAMES := ["How to play", "Controls", "Settings"]
+const TAB_NAMES := ["How to play", "Controls", "Settings", "Experimental"]
+## Built-in UI switches shown in Experimental next to the modules in scripts/extras/.
+const BUILTIN_SWITCHES := {
+	"compass": "Top-centre compass: beacon, guide lanterns, lost pilgrims, distance.",
+	"click_to_jump": "Click a ? marker or the beacon's edge arrow to move the camera there.",
+}
+## Descriptions for known extras (others show their file name).
+const EXTRA_INFO := {
+	"game_speed": "Tab cycles 1× / 2× / 3×;  -  and  =  step down / up.",
+	"walk_view": "Key V: green where the pilgrims can walk, orange where walkable ground ends.",
+	"barks": "Pilgrims speak short lines in speech bubbles when something happens to them.",
+	"footprints": "Pilgrims leave footprints in the snow that fade over a minute and a half.",
+	"rescue": "A lost pilgrim's lantern lingers 60 s: raise the ground under it to bring them back.",
+	"shrines": "Glowing standing stones off the path: +40 Echo when a pilgrim touches one.",
+}
 
 
 func _ready() -> void:
@@ -109,6 +123,7 @@ func _ready() -> void:
 	_pages.append(_page_how_to())
 	_pages.append(_page_controls())
 	_pages.append(_page_settings())
+	_pages.append(_page_experimental())
 	for p in _pages:
 		pages.add_child(p)
 	var start_tab := 0
@@ -170,6 +185,71 @@ func _page_settings() -> Control:
 		_save())
 	_refresh_values()
 	return v
+
+
+## Settings > Experimental: every backlog feature with an on/off switch (BACKLOG.md).
+func _page_experimental() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.custom_minimum_size = Vector2(900, 0)
+	v.add_child(UiKit.label("EXPERIMENTAL FEATURES", 12, UiKit.TEXT_FAINT, 1, 3))
+	v.add_child(UiKit.para("New features from the backlog. Turn one off to try the game without it.  Changes apply after Restart.", 15, Color(UiKit.WARM, 0.9), 880))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(900, 500)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	var ids: Array[String] = []
+	for id in Features.extra_ids():
+		if not ids.has(id):
+			ids.append(id)
+	ids.sort()
+	for id in BUILTIN_SWITCHES:
+		ids.append(id)
+	if ids.is_empty():
+		list.add_child(UiKit.label("No experimental features are installed.", 15, UiKit.TEXT_DIM))
+	for id in ids:
+		var desc: String = BUILTIN_SWITCHES.get(id, EXTRA_INFO.get(id, _doc_line(id)))
+		var b := _button("", func() -> void: pass)
+		b.custom_minimum_size = Vector2(140, 44)
+		_refresh_switch(b, Features.enabled(id))
+		b.pressed.connect(func() -> void:
+			var on := not Features.enabled(id)
+			Features.set_enabled(id, on)
+			_refresh_switch(b, on))
+		list.add_child(_row(_pretty(id), desc, b))
+	return v
+
+
+## First "## " line of an extra's source, minus its "T1-03 Name:" prefix (falls back to the path).
+static func _doc_line(id: String) -> String:
+	var path := "res://scripts/extras/%s.gd" % id
+	var f := FileAccess.open(path, FileAccess.READ)
+	while f and not f.eof_reached():
+		var line := f.get_line().strip_edges()
+		if line.begins_with("## "):
+			line = line.substr(3)
+			var colon := line.find(": ")
+			if colon >= 0 and colon < 50:
+				line = line.substr(colon + 2)
+			return line.substr(0, 1).to_upper() + line.substr(1)
+	return "scripts/extras/%s.gd" % id
+
+
+static func _pretty(id: String) -> String:
+	var t := id.replace("_", " ").strip_edges()
+	return t.substr(0, 1).to_upper() + t.substr(1) if t != "" else id
+
+
+func _refresh_switch(b: Button, on: bool) -> void:
+	b.text = "On" if on else "Off"
+	var col := Color(0.45, 0.95, 0.6) if on else UiKit.COLD_DIM
+	UiKit.button_styles(b, col, on, 17)
+	b.add_theme_color_override("font_color", col.lightened(0.2) if on else UiKit.TEXT_DIM)
+	b.add_theme_color_override("font_focus_color", col.lightened(0.2) if on else UiKit.TEXT_DIM)
 
 
 func _row(title: String, desc: String, ctl: Control) -> PanelContainer:

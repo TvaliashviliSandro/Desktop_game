@@ -40,6 +40,15 @@ func _process(delta: float) -> void:
 	_update_storm(delta)
 	_update_ledges(delta)
 	_update_avalanches(delta)
+	_update_test_storm()
+	_update_gusts(delta)
+	_update_lightning(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if game == null or not game.started or game.game_over:
+		return
+	_push_gust(delta)
 
 
 # ------------------------------------------------------------------ avalanches
@@ -248,3 +257,238 @@ func on_edit(center: Vector3, radius: float, raised: bool) -> void:
 			var tw: Tween = l.create_tween()
 			tw.tween_property(l, "scale", Vector3(0.01, 0.01, 0.01), 0.6)
 			tw.tween_callback(l.queue_free)
+
+
+# ------------------------------------------------------------------ wind gusts (T2-08)
+## In a strong blizzard, gusts shove the pilgrims downwind (+X/+Z, the way the snow blows) for a
+## moment. A pilgrim with solid ground within 2 m on the windward side at chest height is sheltered.
+const WIND_DIR := Vector3(0.95, 0.0, 0.31)
+const GUST_SPEED := 3.0
+var _next_gust := 8.0
+var _gust_t := 0.0
+var _gust_warned := false
+var gusts := 0
+
+
+func _update_gusts(delta: float) -> void:
+	if storm <= 0.6:
+		_gust_t = 0.0
+		return
+	_next_gust -= delta
+	if _next_gust <= 0.0:
+		_next_gust = rng.randf_range(6.0, 12.0) * game.diff(1.4, 1.0, 0.8)
+		_gust_t = 0.9
+		gusts += 1
+		game.audio.sfx("grind", -10.0, 0.45)
+		if not _gust_warned:
+			_gust_warned = true
+			game.hud.message("Gusts! Raise a wall on the windward side to shelter them.", 4.0)
+		if _test_storm:
+			print("TEST gust %d sheltered=%d" % [gusts, _count_sheltered()])
+
+
+func _push_gust(delta: float) -> void:
+	if _gust_t <= 0.0:
+		return
+	_gust_t -= delta
+	var dir := WIND_DIR.normalized()
+	# the pilgrims' own steering pulls velocity back toward where they want to go at ~8/s; adding
+	# this much each tick holds them ~GUST_SPEED m/s off course while the gust lasts
+	var k: float = clampf(delta * 8.0, 0.0, 1.0) * GUST_SPEED * game.diff(0.7, 1.0, 1.2) * storm
+	for p in game.pilgrims:
+		if is_instance_valid(p) and p.is_alive() and not game.halted and not sheltered(p):
+			p.velocity += dir * k
+
+
+func sheltered(p: Node3D) -> bool:
+	var space := get_world_3d().direct_space_state
+	var from := p.global_position + Vector3(0, 1.1, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from - WIND_DIR.normalized() * 2.0, 1)
+	q.exclude = [(p as CollisionObject3D).get_rid()]
+	return not space.intersect_ray(q).is_empty()
+
+
+func _count_sheltered() -> int:
+	var n := 0
+	for p in game.pilgrims:
+		if is_instance_valid(p) and p.is_alive() and sheltered(p):
+			n += 1
+	return n
+
+
+# ------------------------------------------------------------------ lightning (T2-09)
+## In storms from region 2 up, lightning strikes the highest ground within 25 m of the group.
+var _next_bolt := 12.0
+var strikes := 0
+var _flash: DirectionalLight3D
+var _scorch_tex: ImageTexture
+
+
+func _update_lightning(delta: float) -> void:
+	if game._region < 2 or storm <= 0.6:
+		return
+	_next_bolt -= delta
+	if _next_bolt > 0.0:
+		return
+	_next_bolt = rng.randf_range(15.0, 30.0) * game.diff(1.6, 1.0, 0.7)
+	var c: Vector3 = game.pilgrim_centroid()
+	var space := get_world_3d().direct_space_state
+	var best := Vector3(c.x, -INF, c.z)
+	for i in 28:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * 25.0
+		var x := c.x + cos(a) * r
+		var z := c.z + sin(a) * r
+		var y: float = game.world.ground_hit(x, z, space)
+		if is_nan(y):
+			y = game.world.generated_height(x, z)
+		if y > best.y:
+			best = Vector3(x, y, z)
+	# the group itself counts as "ground" too: a pilgrim standing on the top is the top
+	for p in game.pilgrims:
+		if is_instance_valid(p) and p.is_alive() and p.global_position.distance_to(c) < 25.0 and p.global_position.y + 0.5 > best.y:
+			best = p.global_position
+	if _test_storm and strikes == 1:
+		for p in game.pilgrims:
+			if is_instance_valid(p) and p.is_alive():
+				best = p.global_position  # test: make sure a strike on a pilgrim works
+				break
+	strike(best)
+
+
+func strike(at: Vector3) -> void:
+	strikes += 1
+	game.hud.tip("lightning", "Lightning strikes the highest ground near the group: don't let them camp on summits.")
+	_bolt_visual(at)
+	_scorch(at)
+	if _flash == null:
+		_flash = DirectionalLight3D.new()
+		_flash.light_color = Color(0.85, 0.9, 1.0)
+		_flash.shadow_enabled = false
+		_flash.light_energy = 0.0
+		_flash.rotation = Vector3(-1.2, 0.4, 0)
+		add_child(_flash)
+	var env: Environment = game.env
+	var amb := env.ambient_light_energy
+	var tw := create_tween()
+	tw.tween_property(_flash, "light_energy", 3.5, 0.03)
+	tw.parallel().tween_property(env, "ambient_light_energy", amb + 2.5, 0.03)
+	tw.tween_property(_flash, "light_energy", 0.4, 0.06)
+	tw.tween_property(_flash, "light_energy", 2.5, 0.03)
+	tw.tween_property(_flash, "light_energy", 0.0, 0.15)
+	tw.parallel().tween_property(env, "ambient_light_energy", amb, 0.15)
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if is_instance_valid(game) and game.audio:
+			game.audio.sfx("rumble", 2.0, 0.45))
+	var hit := 0
+	for p in game.pilgrims:
+		if is_instance_valid(p) and p.is_alive() and Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length() < 3.0:
+			p.struck(Vector3(0, 6, 0))
+			hit += 1
+	if hit > 0:
+		game.hud.message("Lightning! %d pilgrim%s thrown down." % [hit, "" if hit == 1 else "s"], 3.0)
+	print("%sLIGHTNING strike %d at %s hit=%d" % ["TEST " if _test_storm else "", strikes, at, hit])
+
+
+func _bolt_visual(at: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var p := at + Vector3(rng.randf_range(-6, 6), 60.0, rng.randf_range(-6, 6))
+	var segs := 14
+	for i in segs:
+		var t := float(i + 1) / segs
+		var q := p.lerp(at, 1.0 / (segs - i)) + (Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6)) if i < segs - 1 else Vector3.ZERO)
+		var w := 0.25 * (1.2 - t * 0.6)
+		for axis in [Vector3(w, 0, 0), Vector3(0, 0, w)]:
+			st.add_vertex(p - axis)
+			st.add_vertex(p + axis)
+			st.add_vertex(q + axis)
+			st.add_vertex(p - axis)
+			st.add_vertex(q + axis)
+			st.add_vertex(q - axis)
+		p = q
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.9, 0.95, 1.0)
+	m.disable_fog = true
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.8, 0.88, 1.0)
+	l.omni_range = 35.0
+	l.light_energy = 14.0
+	l.position = at + Vector3(0, 3, 0)
+	add_child(l)
+	var tw := create_tween()
+	tw.tween_interval(0.15)
+	tw.tween_property(l, "light_energy", 0.0, 0.2)
+	tw.tween_callback(mi.queue_free)
+	tw.tween_callback(l.queue_free)
+
+
+## A glowing scar: bright orange-white at first, cooling to a dark burn over a minute.
+func _scorch(at: Vector3) -> void:
+	var d := Decal.new()
+	d.size = Vector3(3.5, 3.0, 3.5)
+	d.texture_albedo = _scorch_texture()
+	d.texture_emission = _scorch_texture()
+	d.emission_energy = 4.0
+	d.modulate = Color(1.0, 0.65, 0.35)
+	add_child(d)
+	d.global_position = at
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.5, 0.2)
+	glow.omni_range = 4.0
+	glow.light_energy = 1.6
+	glow.position = Vector3(0, 0.5, 0)
+	d.add_child(glow)
+	var tw := d.create_tween().set_parallel(true)
+	tw.tween_property(d, "emission_energy", 0.25, 40.0)
+	tw.tween_property(d, "modulate", Color(0.25, 0.18, 0.15), 40.0)
+	tw.tween_property(glow, "light_energy", 0.0, 40.0)
+
+
+func _scorch_texture() -> ImageTexture:
+	if _scorch_tex:
+		return _scorch_tex
+	var size := 96
+	var img := Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
+	var r := RandomNumberGenerator.new()
+	r.seed = 31
+	var noise := FastNoiseLite.new()
+	noise.seed = 31
+	noise.frequency = 0.09
+	for y in size:
+		for x in size:
+			var v := Vector2(x - size / 2.0, y - size / 2.0)
+			var d := v.length() / (size / 2.0)
+			var n := noise.get_noise_2d(x, y) * 0.35
+			var a := clampf(1.0 - (d + n) * 1.2, 0.0, 1.0)
+			# streaks radiating out
+			var ang := v.angle()
+			a = maxf(a, clampf(0.6 - d, 0.0, 1.0) * pow(absf(sin(ang * 7.0 + n * 6.0)), 6.0))
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	img.generate_mipmaps()
+	_scorch_tex = ImageTexture.create_from_image(img)
+	return _scorch_tex
+
+
+# ------------------------------------------------------------------ test hook: --test-storm
+var _test_storm := false
+var _test_armed := false
+func _update_test_storm() -> void:
+	if _test_armed or not game._args.has("test-storm"):
+		return
+	_test_armed = true
+	_test_storm = true
+	game._region = 2
+	_storm_target = 1.0
+	storm = 1.0
+	_storm_t = 9999.0
+	_next_gust = 1.0
+	_next_bolt = 3.0
+	print("TEST storm armed region=2 storm=1")

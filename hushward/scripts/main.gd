@@ -166,6 +166,9 @@ func _ready() -> void:
 	else:
 		print("Hushward: ozz_godot extension loaded")
 
+	# feature modules from scripts/extras/ (BACKLOG.md); each can be switched off in Settings
+	Features.load_extras.call_deferred(self)
+
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -299,6 +302,49 @@ func _process(delta: float) -> void:
 			print("TEST after 12 s: hush=%.1f surging=%s storm=%.2f fog=%.4f ledges=%d" % [hush.level, hush.is_surging(), dangers.storm, env.fog_density, dangers.ledges.size()])
 		if _frame == 30 + 60 * 30:
 			print("TEST after 30 s: hush=%.1f storm=%.2f" % [hush.level, dangers.storm])
+	if _args.has("test-tools2") and _world_ready and _frame == 30:
+		echo = 200.0
+		var sp := get_world_3d().direct_space_state
+		var a := _spawn_point + Vector3(4, 0, 4)
+		a.y = world.surface_y(a.x, a.z, sp)
+		var b := a + Vector3(0, 5, -12)
+		print("TEST stairs ok=%s" % spirit.do_stairs(a, b))
+		var n := maxi(2, ceili(5.0 / 0.45))
+		var good := 0
+		for i in n:
+			var t := (i + 0.5) / n
+			var c := a.lerp(b, t)
+			var top := a.y + 5.0 * float(i + 1) / n
+			var solid := world.tool.get_voxel_f(Vector3i(Vector3(c.x, top - 0.4, c.z).floor())) < 0.0
+			var air := world.tool.get_voxel_f(Vector3i(Vector3(c.x, top + 0.9, c.z).floor())) > 0.0
+			if solid and air:
+				good += 1
+		print("TEST stairs: %d / %d steps have a solid tread with headroom" % [good, n])
+		set_meta("sa", a)
+		set_meta("sb", b)
+		nav.cover(PackedVector3Array([a, b]))
+		nav.request()
+		# flatten: 60 frames at one spot
+		var f0 := _spawn_point + Vector3(-8, 0, 2)
+		f0.y = world.surface_y(f0.x, f0.z, sp)
+		spirit.tool = Spirit.Tool.FLATTEN
+		spirit._flat_y = f0.y
+		for i in 60:
+			for o in [Vector3(0,0,0), Vector3(1.5,0,0), Vector3(-1.5,0,0), Vector3(0,0,1.5), Vector3(0,0,-1.5)]:
+				spirit._hit_pos = f0 + o
+				spirit._hit_normal = Vector3.UP
+				spirit._brush(1.0 / 30.0)
+		var heights := []
+		for o in [-2.0, -1.0, 0.0, 1.0, 2.0]:
+			var y := f0.y + 6.0
+			while y > f0.y - 6.0 and world.tool.get_voxel_f(Vector3i(Vector3(f0.x + o, y, f0.z).floor())) > 0.0:
+				y -= 0.25
+			heights.append("%.2f" % (y - f0.y))
+		print("TEST flatten heights rel. plane: %s" % " ".join(heights))
+	if _args.has("test-tools2") and _world_ready and _frame == 600:
+		var path := NavigationServer3D.map_get_path(get_world_3d().navigation_map, get_meta("sa"), get_meta("sb"), true)
+		var end: Vector3 = path[path.size() - 1] if path.size() > 0 else Vector3.INF
+		print("TEST stairs walkable: route ends %.1f m from the top (%d points)" % [end.distance_to(get_meta("sb")), path.size()])
 	if _args.has("test-undo") and _world_ready:
 		if _frame == 30:
 			echo = 100.0

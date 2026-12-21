@@ -68,11 +68,18 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~18:30 UTC: backlog build, batch 1 (3 subagents + main)
+Built and integrated: features.gd + scripts/extras/ auto-loader; T1-01 walk view, T1-02 click to
+jump, T1-03 game speed, T1-06 Stairs (7), T1-07 Flatten (8), T1-08 brush cost preview, T1-09
+footprints, T1-10 barks, T1-11 rescue, T1-12 compass, T2-01 shrines, T2-08 gusts, T2-09 lightning,
+Settings > Experimental tab. Integration: 2 seeds x 20000 frames with bot: 6 extras load, 0 errors,
+exit 0. Status table at the top of BACKLOG.md. Next: T1-04 tutorial, T1-05 save & continue, Tier 2.
+
 ### 2026-12-21 ~17:30 UTC: BACKLOG.md written (brainstorm only)
 User asked for a brainstorm first and NO building yet ("when the % resets, create a game I can
 test"). hushward/BACKLOG.md lists 12 Tier-1, 17 Tier-2, 17 Tier-3 ideas + tech debt, each with an
-ID, effort and how. HOURLY CHECK-INS: do NOT implement backlog items until the user says go; until
-then only fix bugs the user reports. When they say go: start with "Suggested first build" in
+ID, effort and how. UPDATE 17:40: the user said GO (build it now). Build status table is at the top of
+BACKLOG.md; check-ins continue with unbuilt items there (T1-04 tutorial, T1-05 save next). When they say go: start with "Suggested first build" in
 BACKLOG.md, every feature behind scripts/features.gd + Settings > Experimental toggle.
 
 ### 2026-12-21 ~15:40 UTC: user feedback

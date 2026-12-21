@@ -6,7 +6,7 @@ extends RefCounted
 const CARDS := [
 	["walk", "They walk on their own", "The lantern-bearers climb toward the next beacon by themselves. You never steer them: you shape the mountain under their feet."],
 	["hush", "The Hush is rising", "A cold fog creeps up from below. Keep the group above it: a lantern that sinks into the Hush goes quiet for good."],
-	["tools", "Shape the land", "Tools 1–5 shape the ground (hold the mouse; Bridge and Tunnel: drag end to end). 6 places guide lanterns: the pilgrims walk through them in order."],
+	["tools", "Shape the land", "Tools 1–5 shape the ground (hold the mouse; Bridge and Tunnel: drag end to end). 6 places guide lanterns: the pilgrims walk through them in order. 7 Stairs: drag bottom to top. 8 Flatten: hold to level a shelf."],
 	["echo", "Echo is your will", "Every change to the land spends Echo. It returns slowly, and each pilgrim who reaches a beacon gives some back."],
 ]
 
@@ -112,6 +112,8 @@ static func controls() -> Control:
 	left.add_child(control_row(UiArt.keycaps(PackedStringArray(["W", "A", "S", "D"])), "Move the view", "or the arrow keys"))
 	left.add_child(control_row(UiArt.keycaps(PackedStringArray(["Q", "E"])), "Rotate the view"))
 	left.add_child(control_row(UiArt.keycaps(PackedStringArray(["F"])), "Follow the group"))
+	left.add_child(control_row(UiArt.keycaps(PackedStringArray(["Tab", "-", "="])), "Game speed", "1×  ·  2×  ·  3×"))
+	left.add_child(control_row(UiArt.make("tip_stuck", Vector2(40, 40)), "Jump to a problem", "click a ? marker or the beacon arrow"))
 
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
@@ -119,23 +121,30 @@ static func controls() -> Control:
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cols.add_child(right)
 	right.add_child(_section("TOOLS"))
-	for i in 5:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(grid)
+	for i in Spirit.TOOL_NAMES.size():
 		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 14)
+		h.add_theme_constant_override("separation", 10)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var kc := UiArt.keycaps(PackedStringArray([str(i + 1)]))
+		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var kc := UiArt.keycaps(PackedStringArray([UiKit.TOOL_KEYS[i] if i < UiKit.TOOL_KEYS.size() else str(i + 1)]))
 		var cc := CenterContainer.new()
-		cc.custom_minimum_size = Vector2(40, 40)
+		cc.custom_minimum_size = Vector2(32, 38)
 		cc.add_child(kc)
 		h.add_child(cc)
-		h.add_child(UiArt.make("tool%d" % i, Vector2(40, 40)))
+		h.add_child(UiArt.make("tool%d" % i, Vector2(36, 36)))
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_child(UiKit.label(Spirit.TOOL_NAMES[i], 16, (Spirit.TOOL_COLORS[i] as Color).lightened(0.2), 1))
-		v.add_child(UiKit.label(UiKit.TOOL_VERBS[i] + ("  ·  drag end to end" if i == 2 or i == 4 else ""), 13, UiKit.TEXT_FAINT))
+		v.add_child(UiKit.label(Spirit.TOOL_NAMES[i], 15, (Spirit.TOOL_COLORS[i] as Color).lightened(0.2), 1))
+		v.add_child(UiKit.label(UiKit.TOOL_VERBS[i] if i < UiKit.TOOL_VERBS.size() else "", 12, UiKit.TEXT_FAINT))
 		h.add_child(v)
-		right.add_child(h)
+		grid.add_child(h)
 	right.add_child(control_row(UiArt.keycaps(PackedStringArray(["[", "]"])), "Brush size", "for Carve, Raise and Smooth", 94.0))
 	var sys := HBoxContainer.new()
 	sys.add_theme_constant_override("separation", 26)

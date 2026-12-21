@@ -1,17 +1,17 @@
 class_name UiToolBar
 extends Control
-## Bottom tool bar: five rounded tiles with drawn icons, key numbers and names; the selected
+## Bottom tool bar: one rounded tile per tool (8) with drawn icons, key numbers and names; the selected
 ## tool lifts and glows in its own colour. A brush ring on the right shows the brush size.
 
-const TILE := Vector2(100, 104)
-const GAP := 10.0
+const TILE := Vector2(92, 104)
+const GAP := 8.0
 const BRUSH_W := 124.0
 const PAD := 14.0
 const R_MIN := 1.5
 const R_MAX := 6.0
 
 var game: Node
-var _lift := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var _lift := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var _ring_r := 20.0
 var _t := 0.0
 var _flash := 0.0
@@ -28,6 +28,10 @@ func _ready() -> void:
 
 
 func total_width() -> float:
+	return bar_width()
+
+
+static func bar_width() -> float:
 	var n := Spirit.TOOL_NAMES.size()
 	return PAD * 2 + TILE.x * n + GAP * (n - 1) + 18 + BRUSH_W
 
@@ -101,7 +105,7 @@ func _draw_brush(r: Rect2, tool: int) -> void:
 	draw_string(f, Vector2(r.get_center().x - cw * 0.5, r.position.y + 12), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiKit.TEXT_FAINT)
 	var c := Vector2(r.get_center().x, r.position.y + 50)
 	var tc: Color = Spirit.TOOL_COLORS[tool]
-	var fixed := tool == Spirit.Tool.BRIDGE or tool == Spirit.Tool.TUNNEL
+	var fixed: bool = tool == Spirit.Tool.BRIDGE or tool == Spirit.Tool.TUNNEL or Spirit.TOOL_NAMES[tool] == "Stairs"
 	for rr in [9.0, 34.0]:
 		draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.06), 1.0, true)
 	if fixed:
@@ -124,9 +128,14 @@ func _draw_brush(r: Rect2, tool: int) -> void:
 
 
 func _draw_cost_pill(tool: int, cx: float, bottom: float) -> void:
-	var cost: float = Spirit.TOOL_COST[tool]
+	var cost: float = Spirit.TOOL_COST[tool] if tool < Spirit.TOOL_COST.size() else 1.0
+	var tname: String = Spirit.TOOL_NAMES[tool]
 	var txt := ""
-	if tool == Spirit.Tool.BRIDGE or tool == Spirit.Tool.TUNNEL:
+	if tname == "Stairs":
+		txt = "Drag bottom to top  ·  %.1f Echo / m" % cost
+	elif tname == "Flatten":
+		txt = "Hold  ·  levels to where you clicked"
+	elif tool == Spirit.Tool.BRIDGE or tool == Spirit.Tool.TUNNEL:
 		txt = "Drag end to end  ·  %.1f Echo / m" % cost
 	elif tool == Spirit.Tool.LANTERN:
 		txt = "Click to place  ·  %.0f Echo  ·  click one to remove" % cost

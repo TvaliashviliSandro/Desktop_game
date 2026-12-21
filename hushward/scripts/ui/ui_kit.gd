@@ -17,8 +17,8 @@ const DANGER := Color(1.0, 0.38, 0.30)
 const EARTH := Color(0.30, 0.34, 0.44)
 const VOID := Color(0.015, 0.02, 0.035)
 
-const TOOL_KEYS := ["1", "2", "3", "4", "5", "6"]
-const TOOL_VERBS := ["Dig the ground away", "Lift the ground up", "Span a gap", "Soften slopes", "Bore through rock"]
+const TOOL_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8"]
+const TOOL_VERBS := ["Dig the ground away", "Lift the ground up", "Span a gap", "Soften slopes", "Bore through rock", "Mark the way", "Cut climbable steps", "Level a shelf"]
 
 static var _fonts := {}
 static var _glow: Texture2D
@@ -237,7 +237,7 @@ static func _earth(ci: CanvasItem, top: PackedVector2Array, c: Vector2, s: float
 
 # ------------------------------------------------------------------ icons
 
-## The five shaping tools. c = centre, s = icon size.
+## The shaping tools (0 Carve .. 5 Lantern, 6 Stairs, 7 Flatten). c = centre, s = icon size.
 static func draw_tool_icon(ci: CanvasItem, tool: int, c: Vector2, s: float, col: Color) -> void:
 	var w := maxf(1.6, s * 0.065)
 	if tool == 5:  # Guide lantern
@@ -286,6 +286,36 @@ static func draw_tool_icon(ci: CanvasItem, tool: int, c: Vector2, s: float, col:
 			poly(ci, hole, Color(VOID, 0.92 * col.a), col, w)
 			ci.draw_line(c + Vector2(-0.3, -0.12) * s, c + Vector2(-0.22, -0.2) * s, Color(col, col.a * 0.5), w * 0.6, true)
 			ci.draw_line(c + Vector2(0.24, -0.02) * s, c + Vector2(0.33, -0.1) * s, Color(col, col.a * 0.5), w * 0.6, true)
+		6:  # Stairs: a staircase profile climbing to the right, with an arrow up its line
+			var st := PackedVector2Array([c + Vector2(-0.46, 0.42) * s, c + Vector2(-0.46, 0.26) * s])
+			for k in 4:
+				var x0 := -0.46 + k * 0.2
+				var y1 := 0.26 - (k + 1) * 0.15
+				st.append(c + Vector2(x0 + 0.2, 0.26 - k * 0.15) * s)
+				st.append(c + Vector2(x0 + 0.2, y1) * s)
+			st.append(c + Vector2(0.46, -0.34) * s)
+			st.append(c + Vector2(0.46, 0.42) * s)
+			poly(ci, st, Color(col, col.a * 0.22))
+			var line := st.slice(1, st.size() - 1)
+			ci.draw_polyline(line, col, w, true)
+			ci.draw_line(c + Vector2(-0.46, 0.42) * s, c + Vector2(0.46, 0.42) * s, col, w, true)
+			arrow(ci, c + Vector2(-0.42, -0.02) * s, c + Vector2(-0.02, -0.34) * s, Color(col, col.a * 0.8), w * 0.8, s * 0.1)
+		7:  # Flatten: rough ground cut to a level shelf, with a spirit-level line above it
+			var top := _profile(c, s, func(x: float) -> float:
+				if absf(x) < 0.28:
+					return 0.02
+				return 0.02 + (0.16 if x < 0.0 else -0.18) * (absf(x) - 0.28) / 0.18)
+			_earth(ci, top, c, s, col, w)
+			var ghost := PackedVector2Array()
+			for i in 9:
+				var x := lerpf(-0.28, 0.28, i / 8.0)
+				ghost.append(c + Vector2(x, -0.08 + (0.07 if i % 2 == 0 else -0.05)) * s)
+			ci.draw_polyline(ghost, Color(col, col.a * 0.35), w * 0.7, true)
+			var ly := -0.34
+			ci.draw_line(c + Vector2(-0.34, ly) * s, c + Vector2(0.34, ly) * s, col, w, true)
+			for x in [-0.34, 0.34]:
+				ci.draw_line(c + Vector2(x, ly - 0.07) * s, c + Vector2(x, ly + 0.07) * s, col, w, true)
+			ci.draw_arc(c + Vector2(0, ly) * s, 0.05 * s, 0, TAU, 16, col, w * 0.8, true)
 
 
 ## A lantern. light: 0 (out) .. 1 (bright).

@@ -2,21 +2,67 @@ class_name UiIndicators
 extends Control
 ## World-space markers: the current beacon (an arrow at the screen edge when it is off-screen,
 ## a small diamond with the distance when it is visible) and pilgrims who lost the way.
+## T1-02: clicking a stuck pilgrim's "?" / "!" (on screen or at the edge) or the beacon's edge
+## arrow moves the camera there (switch: Features "click_to_jump").
 
 const EDGE := 70.0
 
 var game: Node
 var _t := 0.0
+var _hits: Array = []        # [{c: Vector2, r: float, pos: Vector3}] in this control's space
+var _swallow_release := false
+var _jump_on := true
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_jump_on = Features.enabled("click_to_jump")
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	_collect_hits()
 	queue_redraw()
+	if _test_state >= 0:
+		_test_jump()
+
+
+## --test-jump: once a marker is clickable, click it through the real input path and check that
+## the camera moved there and that no terrain stroke started. Prints "TEST jump ok/fail".
+var _test_state := -1
+var _test_target := Vector3.ZERO
+var _test_echo := 0.0
+func _enter_tree() -> void:
+	if OS.get_cmdline_user_args().has("--test-jump"):
+		_test_state = 0
+
+
+func _test_jump() -> void:
+	if _test_state == 0 and not _hits.is_empty() and game.started:
+		var h: Dictionary = _hits[0]
+		_test_target = h["pos"]
+		_test_echo = game.echo
+		game.spirit.following = true
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = true
+		ev.position = get_global_transform_with_canvas() * (h["c"] as Vector2)
+		ev.global_position = ev.position
+		Input.parse_input_event(ev)
+		var up := ev.duplicate() as InputEventMouseButton
+		up.pressed = false
+		Input.parse_input_event(up)
+		print("TEST jump: clicking marker at %s -> %s" % [ev.position, _test_target])
+		_test_state = 1
+	elif _test_state >= 1:
+		_test_state += 1
+		if _test_state == 90:
+			var sp = game.spirit
+			var d := Vector2(sp._focus_s.x - _test_target.x, sp._focus_s.z - _test_target.z).length()
+			var ok: bool = not sp.following and d < 3.0 and sp._stroke.is_empty()
+			print("TEST jump %s: following=%s focus_dist=%.1f stroke=%s" % ["ok" if ok else "fail", sp.following, d, not sp._stroke.is_empty()])
+			_test_state = -1
 
 
 ## Screen position of a world point in this control's (design) space; Vector2.INF if behind.
@@ -39,7 +85,7 @@ func _project(cam: Camera3D, p: Vector3) -> Dictionary:
 
 ## The HUD panels markers must never cover (design space).
 func _panel_rects() -> Array[Rect2]:
-	var tw := UiToolBar.PAD * 2 + UiToolBar.TILE.x * 5 + UiToolBar.GAP * 4 + 18 + UiToolBar.BRUSH_W
+	var tw := UiToolBar.bar_width()
 	var th := UiToolBar.TILE.y + UiToolBar.PAD * 2 + 36.0
 	return [
 		Rect2(28, 26, UiStatus.W, UiStatus.H).grow(24.0),
@@ -64,6 +110,74 @@ func _edge_point(target: Vector2) -> Vector2:
 	var tx := ((r.end.x - c.x) if d.x > 0.0 else (c.x - r.position.x)) / maxf(0.0001, absf(d.x))
 	var ty := ((r.end.y - c.y) if d.y > 0.0 else (c.y - r.position.y)) / maxf(0.0001, absf(d.y))
 	return c + d * minf(tx, ty)
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton) or not _jump_on:
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not mb.pressed:
+		if _swallow_release:
+			_swallow_release = false
+			get_viewport().set_input_as_handled()
+		return
+	if not is_visible_in_tree() or game == null or not game.started or game.game_over:
+		return
+	var h := _hit_at(get_global_transform_with_canvas().affine_inverse() * mb.position)
+	if h.is_empty():
+		return
+	jump_to(h["pos"])
+	_swallow_release = true
+	get_viewport().set_input_as_handled()
+
+
+func _hit_at(p: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for h in _hits:
+		var d: float = p.distance_to(h["c"])
+		if d <= h["r"] and d < best_d:
+			best_d = d
+			best = h
+	return best
+
+
+## Point the camera at a world position (stops following the group; F follows again).
+func jump_to(pos: Vector3) -> void:
+	var sp = game.spirit
+	sp.following = false
+	sp.focus = pos
+	if sp.distance > 60.0:
+		sp.distance = 45.0
+
+
+## Clickable markers this frame (T1-02), worked out here so clicks never depend on drawing.
+func _collect_hits() -> void:
+	_hits.clear()
+	if not _jump_on or game == null or game.spirit == null or game.spirit.camera == null or not game.started or game.game_over:
+		return
+	var cam: Camera3D = game.spirit.camera
+	if not cam.is_inside_tree() or size.x < 600.0 or size.y < 400.0:
+		return
+	var b = game.current_beacon
+	if b and is_instance_valid(b) and not b.is_lit:
+		var pr := _project(cam, b.global_position + Vector3(0, 4.0, 0))
+		if not pr["on"]:
+			_add_hit(_edge_point(pr["pos"]), 32.0, b.global_position)
+	var k := size.x / maxf(1.0, get_viewport().get_visible_rect().size.x)
+	for p in game.pilgrims:
+		if not p.is_alive() or not p.stuck:
+			continue
+		var pr := _project(cam, p.global_position + Vector3(0, 1.5, 0))
+		if pr["on"]:
+			# the "?" itself is a Label3D over the pilgrim: make it clickable (30 px)
+			var mp: Vector3 = p.marker.global_position if p.marker and p.marker.is_inside_tree() else p.global_position + Vector3(0, 2.6, 0)
+			if not cam.is_position_behind(mp):
+				_add_hit(cam.unproject_position(mp) * k, 30.0, p.global_position)
+		else:
+			_add_hit(_edge_point(pr["pos"]), 26.0, p.global_position)
 
 
 func _draw() -> void:
@@ -91,6 +205,28 @@ func _draw() -> void:
 			continue
 		var mark: String = p.marker.text if p.marker else "?"
 		_draw_pilgrim_edge(pr["pos"], mark, p.display_name)
+
+
+	_draw_hover()
+
+
+func _add_hit(c: Vector2, r: float, pos: Vector3) -> void:
+	_hits.append({"c": c, "r": r, "pos": pos})
+
+
+## While the mouse is over a clickable marker, a ring says it can be clicked.
+func _draw_hover() -> void:
+	if not _jump_on or game._args.has("shot"):
+		return
+	var h := _hit_at(get_local_mouse_position())
+	if not h.is_empty():
+		var c: Vector2 = h["c"]
+		var r: float = h["r"]
+		draw_arc(c, r - 2.0, 0, TAU, 36, Color(1, 1, 1, 0.55), 1.5, true)
+		var f := UiKit.font(1, 2)
+		var t := "CLICK TO LOOK"
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(f, c + Vector2(-tw * 0.5, r + 14.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.75))
 
 
 func _draw_beacon_marker(pos: Vector2, col: Color, text: String) -> void:

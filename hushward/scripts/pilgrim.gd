@@ -100,6 +100,20 @@ func setup(p_game: Node, rng: RandomNumberGenerator, index: int) -> void:
 	stamina = stamina_max
 	target_offset = Vector3(rng.randf_range(-1.8, 1.8), 0, rng.randf_range(-1.8, 1.8))
 	lantern_color = Color.from_hsv(rng.randf_range(0.06, 0.11), rng.randf_range(0.55, 0.75), 1.0)
+	if not restore_next.is_empty():  # a pilgrim coming back (extras/rescue.gd): same name, role, look
+		display_name = restore_next.get("name", display_name)
+		role = restore_next.get("role", role)
+		_look_index = restore_next.get("look", _look_index)
+		lantern_color = restore_next.get("lantern", lantern_color)
+
+
+## Set by extras/rescue.gd right before game._add_pilgrim(): the next setup() takes these over.
+static var restore_next := {}
+
+
+## What it takes to bring this pilgrim back exactly as they were.
+func identity() -> Dictionary:
+	return {"name": display_name, "role": role, "look": _look_index, "lantern": lantern_color}
 
 
 func _ready() -> void:

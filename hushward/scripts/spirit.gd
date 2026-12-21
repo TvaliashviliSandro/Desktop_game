@@ -5,11 +5,11 @@ extends Node3D
 ## Tools: 1 Carve, 2 Raise, 4 Smooth (hold left mouse: soft continuous brushes);
 ##        3 Bridge, 5 Tunnel (press at one end, release at the other). [ ] brush size.
 
-enum Tool { CARVE, RAISE, BRIDGE, SMOOTH, TUNNEL, LANTERN }
-const TOOL_NAMES := ["Carve", "Raise", "Bridge", "Smooth", "Tunnel", "Lantern"]
+enum Tool { CARVE, RAISE, BRIDGE, SMOOTH, TUNNEL, LANTERN, STAIRS, FLATTEN }
+const TOOL_NAMES := ["Carve", "Raise", "Bridge", "Smooth", "Tunnel", "Lantern", "Stairs", "Flatten"]
 ## Echo per cubic metre actually moved (brushes), per metre (Bridge/Tunnel), per lantern
-const TOOL_COST := [0.3, 0.35, 0.9, 0.2, 1.1, 5.0]
-const TOOL_COLORS := [Color(1.0, 0.55, 0.35), Color(0.5, 1.0, 0.65), Color(0.55, 0.78, 1.0), Color(0.92, 0.92, 0.95), Color(1.0, 0.78, 0.35), Color(1.0, 0.86, 0.5)]
+const TOOL_COST := [0.3, 0.35, 0.9, 0.2, 1.1, 5.0, 1.0, 0.25]
+const TOOL_COLORS := [Color(1.0, 0.55, 0.35), Color(0.5, 1.0, 0.65), Color(0.55, 0.78, 1.0), Color(0.92, 0.92, 0.95), Color(1.0, 0.78, 0.35), Color(1.0, 0.86, 0.5), Color(0.8, 0.65, 1.0), Color(0.6, 0.9, 0.95)]
 
 var game: Node
 var camera: Camera3D
@@ -40,6 +40,7 @@ var preview: MeshInstance3D
 var preview_mat: StandardMaterial3D
 var cost_label: Label3D
 var _undo: Array[Dictionary] = []  # last edits: {tiles: [[origin, buf]], cost, center, r}
+var _flat_y := 0.0  # Flatten: the height where the stroke began
 var _stroke: Dictionary = {}  # brush stroke being recorded (mouse held)
 const TILE := 8
 var _hit := false
@@ -150,13 +151,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				if mb.pressed:
 					distance = minf(150.0, distance * 1.12)
 			MOUSE_BUTTON_LEFT:
-				if tool == Tool.BRIDGE or tool == Tool.TUNNEL:
+				if tool == Tool.BRIDGE or tool == Tool.TUNNEL or tool == Tool.STAIRS:
 					if mb.pressed and _hit:
 						_bridge_start = _hit_pos
 					elif not mb.pressed and _bridge_start != null:
 						if _hit:
 							if tool == Tool.BRIDGE:
 								_do_bridge(_bridge_start, _hit_pos)
+							elif tool == Tool.STAIRS:
+								do_stairs(_bridge_start, _hit_pos)
 							else:
 								do_tunnel(_bridge_start, _hit_pos)
 						_bridge_start = null
@@ -169,6 +172,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						else:
 							game.guides.place(_hit_pos)
 				elif mb.pressed:
+					_flat_y = _hit_pos.y
 					_stroke = {"tiles": [], "saved": {}, "cost": 0.0, "center": Vector3.ZERO, "r": radius * 2.0}
 				else:
 					_flush_edits()
@@ -196,6 +200,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4: tool = Tool.SMOOTH
 			KEY_5: tool = Tool.TUNNEL
 			KEY_6: tool = Tool.LANTERN
+			KEY_7: tool = Tool.STAIRS
+			KEY_8: tool = Tool.FLATTEN
 			KEY_BRACKETLEFT: radius = maxf(1.5, radius - 0.5)
 			KEY_BRACKETRIGHT: radius = minf(6.0, radius + 0.5)
 			KEY_F: following = true
@@ -249,11 +255,11 @@ func _process(delta: float) -> void:
 	arm.spring_length = _dist_s
 
 	_update_cursor(space)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit and tool <= Tool.SMOOTH and tool != Tool.BRIDGE:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit and ((tool <= Tool.SMOOTH and tool != Tool.BRIDGE) or tool == Tool.FLATTEN):
 		_brush(delta)
-	if (tool == Tool.BRIDGE or tool == Tool.TUNNEL) and _bridge_start != null and _hit:
+	if (tool == Tool.BRIDGE or tool == Tool.TUNNEL or tool == Tool.STAIRS) and _bridge_start != null and _hit:
 		_show_preview(_bridge_start, _hit_pos)
-	else:
+	elif not (tool == Tool.CARVE or tool == Tool.RAISE or tool == Tool.FLATTEN):
 		cost_label.visible = false
 	_nav_t -= delta
 	if _edit_n > 0 and _nav_t <= 0.0:
@@ -283,6 +289,13 @@ func _update_cursor(space: PhysicsDirectSpaceState3D) -> void:
 	cursor.modulate = c
 	cursor_glow.light_color = c
 	cursor_glow.global_position = _hit_pos + _hit_normal * 1.2
+	# brush preview: what a full stroke here would cost (half a sphere of ground moved)
+	if (tool == Tool.CARVE or tool == Tool.RAISE or tool == Tool.FLATTEN) and _bridge_start == null and not game._args.has("shot"):
+		var full: float = (2.0 / 3.0) * PI * radius * radius * radius * TOOL_COST[tool]
+		cost_label.text = "~%d Echo for a full %s" % [ceili(full), ["bowl", "dome", "", "", "", "", "", "flat"][tool]]
+		cost_label.modulate = TOOL_COLORS[tool].lightened(0.25) if game.echo >= full else Color(1.0, 0.55, 0.45)
+		cost_label.global_position = _hit_pos + Vector3(0, radius + 1.2, 0)
+		cost_label.visible = not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 
 ## Sculpting while the mouse is held. Each frame the ground eases toward a full sphere: a dome
@@ -313,6 +326,15 @@ func _brush(delta: float) -> void:
 			_throttled_sfx("grind", -14.0)
 		Tool.SMOOTH:
 			vt.smooth_sphere(_hit_pos, radius * 1.3, 2)
+		Tool.FLATTEN:
+			# fill below the plane where the stroke began, shave above it
+			var c := Vector3(_hit_pos.x, _flat_y, _hit_pos.z)
+			vt.sdf_strength = clampf(delta * 4.0, 0.0, 1.0)
+			vt.mode = VoxelTool.MODE_ADD
+			vt.do_sphere(c - Vector3(0, radius * 1.6, 0), radius * 1.6)
+			vt.mode = VoxelTool.MODE_REMOVE
+			vt.do_sphere(c + Vector3(0, radius * 1.65, 0), radius * 1.6)
+			_throttled_sfx("grind", -16.0)
 	vt.sdf_strength = 1.0
 	var moved: float = absf(_solid_count(_hit_pos, radius) - before) * _cell_volume(radius)
 	if moved > 0.0:
@@ -453,6 +475,40 @@ func undo_last() -> void:
 	game.hud.message("Undone. %d Echo returned." % int(u.cost), 2.0)
 
 
+## Stairs: drag from the bottom to the top. Builds a stepped ramp (0.45 m steps, ~1.3 m wide) and
+## cuts headroom through any rock in the way, so pilgrims can climb it.
+func do_stairs(a: Vector3, b: Vector3) -> bool:
+	var flat := Vector2(b.x - a.x, b.z - a.z).length()
+	if flat < 1.0:
+		return false
+	b.y = clampf(b.y, a.y - flat * 1.1, a.y + flat * 1.1)  # at most ~48 degrees overall
+	var length := a.distance_to(b)
+	var cost: float = length * TOOL_COST[Tool.STAIRS]
+	if not game.spend_echo(cost):
+		return false
+	_snapshot(a, b, cost)
+	var vt: VoxelToolTerrain = game.world.tool
+	vt.sdf_scale = 0.5
+	vt.sdf_strength = 1.0
+	var rise := b.y - a.y
+	var n := maxi(2, ceili(absf(rise) / 0.45))
+	var dir := Vector3(b.x - a.x, 0, b.z - a.z) / float(n)
+	# all treads first, then all headroom, so later steps don't refill earlier headroom
+	vt.mode = VoxelTool.MODE_ADD
+	for i in n:
+		var top := a.y + rise * float(i + 1) / n
+		var c := Vector3(a.x, 0, a.z) + dir * (i + 0.5)
+		vt.do_path(PackedVector3Array([Vector3(c.x, top - 1.1, c.z) - dir * 0.45, Vector3(c.x, top - 1.1, c.z) + dir * 0.45]), PackedFloat32Array([1.05, 1.05]))
+	vt.mode = VoxelTool.MODE_REMOVE
+	for i in n:
+		var top := a.y + rise * float(i + 1) / n
+		var c := Vector3(a.x, 0, a.z) + dir * (i + 0.5)
+		vt.do_path(PackedVector3Array([Vector3(c.x, top + 1.5, c.z) - dir * 0.4, Vector3(c.x, top + 1.5, c.z) + dir * 0.4]), PackedFloat32Array([1.2, 1.2]))
+	game.audio.sfx("grind", -4.0, 1.1)
+	game.on_terrain_edited((a + b) * 0.5, length * 0.5 + 3.0)
+	return true
+
+
 ## Tunnel: a smooth walkable corridor carved from a to b (max ~28 degrees so pilgrims can climb it).
 func do_tunnel(a: Vector3, b: Vector3) -> bool:
 	var flat := Vector2(b.x - a.x, b.z - a.z).length()
@@ -511,6 +567,11 @@ func _show_preview(a: Vector3, b: Vector3) -> void:
 	preview.global_transform = Transform3D.IDENTITY
 	preview.visible = true
 	var length := a.distance_to(b)
+	if tool == Tool.STAIRS:
+		var fl := Vector2(b.x - a.x, b.z - a.z).length()
+		var b3 := b
+		b3.y = clampf(b.y, a.y - fl * 1.1, a.y + fl * 1.1)
+		length = a.distance_to(b3)
 	if tool == Tool.TUNNEL:
 		var flat := Vector2(b.x - a.x, b.z - a.z).length()
 		var b2 := b

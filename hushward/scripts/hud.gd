@@ -11,6 +11,7 @@ var play: Control            # everything shown while playing (fades in when the
 var status: UiStatus
 var tools: UiToolBar
 var marks: UiIndicators
+var compass: UiCompass       # T1-12, top centre (switch: Features "compass")
 var title: Control
 var over: Control
 var _over_box: VBoxContainer
@@ -32,6 +33,7 @@ var _prompt: Control
 var _t := 0.0
 
 const HINT_TIME := 9.0
+const CAPTION_Y := 150.0  # clear of the compass strip and the game-speed pill above it
 const TIP_INFO := {
 	"stuck": ["Lost the way", "tip_stuck"],
 	"refuse": ["They won't walk into the Hush", "tip_refuse"],
@@ -58,6 +60,11 @@ func _ready() -> void:
 	marks = UiIndicators.new()
 	marks.game = game
 	play.add_child(marks)
+
+	if Features.enabled("compass"):
+		compass = UiCompass.new()
+		compass.game = game
+		play.add_child(compass)
 
 	status = UiStatus.new()
 	status.game = game
@@ -102,8 +109,8 @@ func _build_caption() -> void:
 	_caption.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_caption.offset_left = -700
 	_caption.offset_right = 700
-	_caption.offset_top = 118
-	_caption.offset_bottom = 190
+	_caption.offset_top = CAPTION_Y
+	_caption.offset_bottom = CAPTION_Y + 72
 	_caption.modulate.a = 0.0
 	root.add_child(_caption)
 	# a soft dark band so the words read over bright snow or dark fog alike
@@ -144,8 +151,8 @@ func message(text: String, dur: float) -> void:
 	_msg_dur = maxf(dur, 1.2)
 	_msg_t = _msg_dur
 	_caption.modulate.a = maxf(_caption.modulate.a, 0.15)
-	_caption.offset_top = 128
-	_caption.offset_bottom = 200
+	_caption.offset_top = CAPTION_Y + 10
+	_caption.offset_bottom = CAPTION_Y + 82
 
 
 # ---------------------------------------------------------------- tip card
@@ -583,8 +590,8 @@ func _process(delta: float) -> void:
 			a = minf(a, maxf(0.0, _msg_t))
 		_caption.modulate.a = a
 		var lift := 10.0 * (1.0 - minf(1.0, age / 0.6))
-		_caption.offset_top = 118 + lift
-		_caption.offset_bottom = 190 + lift
+		_caption.offset_top = CAPTION_Y + lift
+		_caption.offset_bottom = CAPTION_Y + 72 + lift
 	elif _caption.modulate.a > 0.0:
 		_caption.modulate.a = 0.0
 

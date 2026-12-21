@@ -1,5 +1,25 @@
 # Hushward: feature backlog (brainstorm, 2026-12-21)
 
+## Build status (updated as items land)
+| ID | Status | Where |
+|---|---|---|
+| infra | DONE: `scripts/features.gd` switches + auto-loading of `scripts/extras/*.gd` | main.gd calls Features.load_extras |
+| T1-06 Stairs (key 7) | DONE, navmesh route verified bottom->top | spirit.gd do_stairs |
+| T1-07 Flatten (key 8) | DONE, levels within 0.25 m | spirit.gd _brush FLATTEN |
+| T1-08 Brush cost preview | DONE ("~N Echo for a full dome/bowl/flat") | spirit.gd _update_cursor |
+| T1-01 Walkability view (V) | DONE | extras/walk_view.gd, shaders/walk_view.gdshader |
+| T2-01 Echo shrines (+40 Echo) | DONE | extras/shrines.gd |
+| T2-08 Wind gusts / T2-09 Lightning (storms) | DONE | dangers.gd |
+| T1-02 Click a "?"/marker to jump there | DONE | ui/indicators.gd (switch: click_to_jump) |
+| T1-03 Game speed (Tab, -, =) | DONE | extras/game_speed.gd |
+| T1-12 Compass | DONE | ui/compass.gd (switch: compass) |
+| Settings > Experimental tab | DONE | pause_menu.gd |
+| T1-09 Footprints | DONE | extras/footprints.gd |
+| T1-10 Pilgrim voices (barks) | DONE | extras/barks.gd |
+| T1-11 Rescue the quieted (ghost lanterns, 60 s) | DONE | extras/rescue.gd (+ Pilgrim.restore_next) |
+| T1-04 tutorial, T1-05 save | not started (largest items) | |
+
+
 Everything here is **planned, not built yet**. Each idea has an ID so we can say "keep T1-03, drop T3-12".
 
 **How it will be built, so anything can be erased.** Every new feature goes behind a switch in one

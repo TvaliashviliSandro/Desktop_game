@@ -52,3 +52,16 @@ THE PILGRIMS (point at one with the mouse to see their name and role)
   Elder: slower, but reaching a beacon gives extra Echo.
   Child: easily scared, but their song calms everyone nearby.
 Needs a GPU with Vulkan support (most from 2016 onward).
+
+NEW (backlog)
+  Pilgrim voices: pilgrims say short lines in speech bubbles when stuck, scared, arriving, waiting or in a storm.
+  Footprints: pilgrims leave fading footprints (darker in snow) so you can see where they really walked.
+  Rescue: a quieted pilgrim's lantern lingers as a ghost light for 60 s. Raise the ground under it above the Hush (or let the Hush fall away) and they come back.
+  Walkability view (V): green = ground the pilgrims can walk, orange edge = where walkable ground ends. Updates after every terrain change.
+  Echo shrines: glowing blue standing stones off the path; when a pilgrim touches one you get +40 Echo. Lead them past with a guide lantern.
+  Wind gusts (strong blizzards): gusts shove pilgrims sideways (downwind, toward +X); a wall or rock on the windward side within 2 m shelters them.
+  Lightning (blizzards in the Silent Crown and beyond): strikes the highest ground within 25 m of the group and throws down anyone within 3 m. Don't camp on summits.
+  Game speed: Tab cycles 1x / 2x / 3x, "-" and "=" step down / up. A "2x" pill shows under the compass; always 1x while paused.
+  Click to jump: click a stuck pilgrim's "?" (over their head or at the screen edge) or the beacon's edge arrow and the camera moves there (F follows the group again).
+  Compass: the strip at the top centre turns with the camera: N/E/S/W, the beacon, numbered guide lanterns, lost pilgrims, and the distance to the beacon.
+  Settings > Experimental (Esc): every new feature has an On/Off switch there; changes apply after Restart.
