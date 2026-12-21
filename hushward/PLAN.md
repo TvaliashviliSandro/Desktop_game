@@ -68,6 +68,15 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~20:45 UTC: calm fantasy music + save & continue, released
+- User: Shift/Ctrl fly keys (done earlier, released). Loved the music; wants fantasy and calm, not "Mario Kart".
+  Music agent: 4 calm fantasy songs (05-08); rotation = 02 + 05-08; 01/03 retired; 04 victory only; -3 dB.
+- T1-05 save & continue: scripts/save_game.gd, checkpoint written when the next beacon wakes; terrain edits kept in
+  user://hushward_world_<time>.sqlite (VoxelStreamSQLite). Title "Continue" button / L. Erased on game over.
+  Verified: checkpoint written (seed 1, beacon 2, 7 pilgrims); --continue restored them, progress 76 m (8 m before
+  edits were kept). Engine prints "most reachable polygons" when a route is unreachable: harmless engine noise.
+- Next: Tier 2 items (BACKLOG.md), user playtest feedback.
+
 ### 2026-12-21 ~19:25 UTC: user requests (dock, music, camera, speed) + tutorial, released
 - extras/tutorial.gd (T1-04), extras/buttons.gd (left mouse dock), spirit.gd free camera (R/C, PgUp/PgDn,
   stops at ground) + click a pilgrim to follow; camera real-time at 2x/3x; Echo regen x time_scale.
