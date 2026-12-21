@@ -105,7 +105,7 @@ func setup(p_game: Node, rng: RandomNumberGenerator, index: int) -> void:
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1 | 4  # terrain + boulders
-	floor_max_angle = deg_to_rad(50)
+	floor_max_angle = deg_to_rad(58)
 	floor_snap_length = 0.4
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -304,6 +304,16 @@ func _physics_process(delta: float) -> void:
 		return
 	_safety_check(delta)
 	_update_needs(delta)
+	if game.halted and state != State.SING:
+		# the player told them to wait: stand still, no stuck timers, but gravity still applies
+		_no_progress_t = 0.0
+		_set_stuck(false)
+		velocity.x = 0.0
+		velocity.z = 0.0
+		velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
+		move_and_slide()
+		_animate(delta, 0.0)
+		return
 	_think(delta)
 
 	var desired := Vector3.ZERO

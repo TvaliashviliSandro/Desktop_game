@@ -50,11 +50,11 @@ func _make_navmesh() -> NavigationMesh:
 	var nm := NavigationMesh.new()
 	nm.cell_size = 0.25
 	nm.cell_height = 0.25
-	nm.agent_radius = 0.35
+	nm.agent_radius = 0.25
 	nm.agent_height = 1.5
-	nm.agent_max_climb = 0.7
-	nm.agent_max_slope = 48.0
-	nm.region_min_size = 4.0
+	nm.agent_max_climb = 0.85
+	nm.agent_max_slope = 56.0
+	nm.region_min_size = 1.0
 	nm.edge_max_error = 1.4
 	nm.detail_sample_distance = 4.0
 	nm.filter_low_hanging_obstacles = true

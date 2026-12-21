@@ -35,6 +35,7 @@ func diff(gentle: float, normal: float, harsh: float) -> float:
 var _region := -1
 var _avalanche_cd := 0.0
 var hovered_pilgrim: Node = null
+var halted := false  # the player stopped the pilgrims to plan a road
 
 const BEACON_SPACING := 85.0
 
@@ -298,16 +299,29 @@ func _process(delta: float) -> void:
 			print("TEST after 12 s: hush=%.1f surging=%s storm=%.2f fog=%.4f ledges=%d" % [hush.level, hush.is_surging(), dangers.storm, env.fog_density, dangers.ledges.size()])
 		if _frame == 30 + 60 * 30:
 			print("TEST after 30 s: hush=%.1f storm=%.2f" % [hush.level, dangers.storm])
+	if _args.has("test-halt") and _world_ready:
+		if _frame == 120:
+			toggle_halt()
+			set_meta("hp", pilgrim_centroid())
+		if _frame == 600:
+			print("TEST halt: halted=%s moved=%.2f m stuck=%d" % [halted, pilgrim_centroid().distance_to(get_meta("hp")), pilgrims.filter(func(p): return p.stuck).size()])
+			toggle_halt()
+			set_meta("hp", pilgrim_centroid())
+		if _frame == 900:
+			print("TEST go: halted=%s moved=%.2f m" % [halted, pilgrim_centroid().distance_to(get_meta("hp"))])
 	if _args.has("test-region") and _world_ready and _frame == 20:
 		_update_region(3)
-	if _args.has("test-avalanche") and _world_ready and _frame == 30:
-		_region = 2
-		_avalanche_cd = 0.0
-		var c := _spawn_point + Vector3(5, 0, -8)
-		for i in 20:
-			on_terrain_edited(c, 2.0)
-			_avalanche_cd = 0.0
-		print("TEST avalanche boulders now %d" % get_tree().get_nodes_in_group("boulder").size())
+	if _args.has("test-avalanche") and _world_ready:
+		if _frame == 30:
+			_region = 2
+			dangers._next_avalanche = 0.1
+			var before := get_tree().get_nodes_in_group("boulder").size()
+			set_meta("b0", before)
+			for i in 10:
+				on_terrain_edited(_spawn_point + Vector3(5, 0, -8), 2.0)  # edits must NOT start avalanches
+			print("TEST edits -> boulders %d (was %d)" % [get_tree().get_nodes_in_group("boulder").size(), before])
+		if _frame == 30 + 60 * 6:
+			print("TEST timed avalanche -> boulders %d (was %d)" % [get_tree().get_nodes_in_group("boulder").size(), get_meta("b0")])
 	if _args.has("test-win") and _world_ready:
 		if _frame == 30:
 			current_beacon.kind = Beacon.Kind.CROWN
@@ -715,6 +729,19 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 		_sing_t = 9.0
 
 
+func toggle_halt() -> void:
+	if not started or game_over:
+		return
+	halted = not halted
+	hud.set_halted(halted)
+	if halted:
+		hud.message("The pilgrims wait. Shape their road, then press Space to send them.", 4.0)
+		hud.tip("halt", "While they wait you can Carve, Raise, Bridge, Tunnel and place guide lanterns. The glowing dots show the route they'll take. The Hush keeps rising, so don't wait too long.")
+	else:
+		hud.message("They walk on.", 2.0)
+		guides.retarget()
+
+
 func _win() -> void:
 	if victory:
 		return
@@ -827,13 +854,7 @@ func unbury(center: Vector3, radius: float) -> void:
 
 func on_terrain_edited(center: Vector3, radius: float) -> void:
 	unbury(center, radius)
-	# High up, the snowpack is loose: shaping the mountain can start a small avalanche uphill.
-	if _region >= 1 and started and _avalanche_cd <= 0.0 and rng.randf() < 0.12 + 0.08 * _region:
-		_avalanche_cd = 25.0
-		var uphill := center + Vector3(0, 0, -10)  # the range climbs toward -Z
-		hud.message("The mountain groans. Stones are falling!", 3.5)
-		audio.sfx("rumble", 0.0, 0.5)
-		boulders.avalanche(uphill, 3 + _region)
+	# (avalanches are random events now, in dangers.gd: editing never triggers them)
 	nav.notify_edit(center, radius)
 	boulders.on_edit(center, radius)
 	if not started:
@@ -884,9 +905,14 @@ func _update_shader_params() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
-			KEY_ENTER, KEY_SPACE:
+			KEY_ENTER:
 				if _world_ready and not started:
 					begin_journey()
+			KEY_SPACE:
+				if _world_ready and not started:
+					begin_journey()
+				elif started and not game_over:
+					toggle_halt()
 			KEY_C:
 				if victory and game_over:
 					continue_endless()
@@ -914,7 +940,7 @@ func _handle_test_capture() -> void:
 		if DisplayServer.get_name() != "headless":
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(str(_args["shot"]))
-		print("BOTSTATS actions=%d shades=%d crushed=%d" % [bot_actions, get_tree().get_nodes_in_group("shade").size(), shades_crushed])
+		print("BOTSTATS actions=%d shades=%d crushed=%d progress=%.0fm stuck=%d" % [bot_actions, get_tree().get_nodes_in_group("shade").size(), shades_crushed, Vector2(pilgrim_centroid().x - _spawn_point.x, pilgrim_centroid().z - _spawn_point.z).length(), pilgrims.filter(func(p): return p.is_alive() and p.stuck).size()])
 		print("SHOT saved %s  fps=%d echo=%d alive=%d lit=%d hush=%.1f navbakes=%d last_bake_ms=%d" % [
 			_args["shot"], Engine.get_frames_per_second(), echo, pilgrims_alive(), beacons_lit,
 			hush.level, nav.bake_count, nav.last_bake_ms])

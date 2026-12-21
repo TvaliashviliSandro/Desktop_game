@@ -6,6 +6,7 @@ extends CanvasLayer
 
 var game: Node
 var root: UiRoot
+var halt_btn: Button
 var play: Control            # everything shown while playing (fades in when the journey begins)
 var status: UiStatus
 var tools: UiToolBar
@@ -35,6 +36,7 @@ const TIP_INFO := {
 	"stuck": ["Lost the way", "tip_stuck"],
 	"refuse": ["They won't walk into the Hush", "tip_refuse"],
 	"surge": ["A Hush surge", "tip_refuse"],
+	"halt": ["The pilgrims are waiting", "tip_lit"],
 	"storm": ["Blizzard", "tip_echo"],
 	"ledge": ["Cracked ledge", "tip_stuck"],
 	"echo": ["Out of Echo", "tip_echo"],
@@ -71,6 +73,20 @@ func _ready() -> void:
 	tools.offset_right = tw * 0.5
 	tools.offset_top = -tools.custom_minimum_size.y - 22
 	tools.offset_bottom = -22
+
+	# Stop / Go: halt the pilgrims to plan a road, then send them on (also Space).
+	halt_btn = Button.new()
+	halt_btn.focus_mode = Control.FOCUS_NONE
+	halt_btn.add_theme_font_size_override("font_size", 17)
+	halt_btn.custom_minimum_size = Vector2(230, 50)
+	halt_btn.pressed.connect(func() -> void: game.toggle_halt())
+	play.add_child(halt_btn)
+	halt_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	halt_btn.offset_left = tw * 0.5 + 16
+	halt_btn.offset_right = tw * 0.5 + 16 + 230
+	halt_btn.offset_top = -22 - 72
+	halt_btn.offset_bottom = -22 - 22
+	set_halted(false)
 
 	_build_caption()
 	_build_tip()
@@ -481,6 +497,22 @@ func show_game_over(victory := false) -> void:
 	over.visible = true
 	over.modulate.a = 0.0
 	create_tween().tween_property(over, "modulate:a", 1.0, 1.6)
+
+
+func set_halted(h: bool) -> void:
+	if halt_btn == null:
+		return
+	halt_btn.text = ("▶  Go   (Space)" if h else "■  Stop   (Space)")
+	var c := Color(0.45, 0.95, 0.6) if h else Color(1.0, 0.72, 0.45)
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(14)
+		sb.bg_color = Color(c.r * 0.18, c.g * 0.18, c.b * 0.18, 0.88 if st == "normal" else 0.95)
+		sb.border_color = Color(c, 0.9 if st != "normal" else 0.6)
+		sb.set_border_width_all(2)
+		halt_btn.add_theme_stylebox_override(st, sb)
+	halt_btn.add_theme_color_override("font_color", c.lightened(0.2))
+	halt_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 
 
 func hide_game_over() -> void:

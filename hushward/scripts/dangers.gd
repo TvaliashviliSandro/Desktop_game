@@ -16,6 +16,8 @@ var _next_storm := 120.0
 var _next_surge := 75.0
 var _surge_warn := -1.0
 var ledges: Array[Node3D] = []
+var _next_avalanche := 70.0
+var _avalanche_warn := -1.0
 
 
 func _ready() -> void:
@@ -37,6 +39,29 @@ func _process(delta: float) -> void:
 	_update_surges(delta)
 	_update_storm(delta)
 	_update_ledges(delta)
+	_update_avalanches(delta)
+
+
+# ------------------------------------------------------------------ avalanches
+## From the Pale Steps up, now and then the snowpack lets go above the group: a warning rumble,
+## then boulders roll down from uphill. (Never caused by the player's edits.)
+func _update_avalanches(delta: float) -> void:
+	if game._region < 1:
+		return
+	if _avalanche_warn >= 0.0:
+		_avalanche_warn -= delta
+		if _avalanche_warn < 0.0:
+			var c: Vector3 = game.pilgrim_centroid()
+			var uphill := c + Vector3(rng.randf_range(-8, 8), 0, -rng.randf_range(14, 22))  # the range climbs toward -Z
+			game.boulders.avalanche(uphill, int(round((3 + game._region) * game.diff(0.6, 1.0, 1.3))))
+			game.hud.message("Stones are falling!", 3.0)
+		return
+	_next_avalanche -= delta
+	if _next_avalanche <= 0.0:
+		_next_avalanche = rng.randf_range(60.0, 100.0) * game.diff(1.5, 1.0, 0.75)
+		_avalanche_warn = 4.0
+		game.audio.sfx("rumble", 0.0, 0.5)
+		game.hud.message("The mountain groans above...", 3.5)
 
 
 # ------------------------------------------------------------------ surges

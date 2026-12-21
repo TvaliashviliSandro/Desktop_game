@@ -68,6 +68,15 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~15:40 UTC: user feedback
+- Avalanches no longer come from edits: Dangers._update_avalanches, every 60-100 s (difficulty
+  scaled) from region 1 up, 4 s warning, boulders 14-22 m uphill of the group. --test-avalanche.
+- STOP/GO: Space (once started) or the HUD button toggles main.halted; pilgrims stand still, no stuck
+  timers; Hush keeps rising. hud.set_halted, tip "halt". --test-halt.
+- False "?" on climbable hills: navmesh agent_radius 0.35->0.25, max_slope 48->56, max_climb
+  0.7->0.85, region_min_size 4->1; pilgrim floor_max_angle 50->58. Unaided runs (4 seeds, no bot,
+  6000 frames): beacons lit 0/0/0/0 -> 0/1/0/1, progress 16/31/14/28 m -> 19/97/18/38 m.
+
 ### 2026-12-21 ~14:40 UTC: Expansion 2 "more dangers" (user's choice)
 scripts/dangers.gd (Dangers, child of main; --nodangers disables; --test-dangers):
 - Hush surges (after beacon 1): every 80-120 s (shrinking per beacon) a 7 s warning, then

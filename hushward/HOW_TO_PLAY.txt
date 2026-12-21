@@ -18,6 +18,7 @@ Keys
   [ and ] ........... tool size
   W A S D ........... move the camera      Q / E rotate
   F ................. follow the pilgrims
+  Space ............. STOP / GO: halt the pilgrims, shape their road, then send them on
   Enter ............. begin     R ... restart after game over     Esc ... pause menu (controls, graphics, fullscreen, volume, camera sensitivity, restart, quit)
   F11 ............... fullscreen
 
@@ -38,6 +39,7 @@ DANGERS
   metres, then sinks back partway. Get them high, or Raise the ground under them.
   Blizzards (Pale Steps and up): thick fog and sideways snow; pilgrims walk slower and Echo returns
   at half speed until it passes.
+  Avalanches (Pale Steps and up): "The mountain groans above..." then boulders roll down from uphill.
   Cracked ledges: dusty, cracked spots on the route collapse into a pit under the group's weight.
   Raise the ground on one before they reach it to shore it up.
 
