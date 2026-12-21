@@ -49,3 +49,26 @@ func _report() -> void:
 	await get_tree().create_timer(10.0).timeout
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / maxf(1.0, Engine.get_process_frames() - f0)
 	print("FPS REPORT: %.1f ms per frame (%.0f fps)" % [ms, 1000.0 / ms])
+
+
+## Phones: the back button opens/closes the pause menu (instead of quitting), and the game pauses itself
+## when the app goes to the background (a call, the home button), so the Hush doesn't rise unseen.
+func _notification(what: int) -> void:
+	if game == null or not game.started:
+		return
+	if _menu() == null:
+		return
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_menu().toggle()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if on and not get_tree().paused and not game.game_over:
+				_menu().toggle()
+
+
+func _menu() -> Node:
+	for c in game.get_children():
+		if c is PauseMenu:
+			return c
+	return null
+

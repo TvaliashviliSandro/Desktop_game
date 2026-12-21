@@ -68,6 +68,12 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~23:15 UTC: hourly check-in (phone)
+- App icon (tools/make_icon.py -> assets/icon/, adaptive layers in the Android preset); verified inside the APK.
+- Android back button toggles the pause menu (quit_on_go_back=false); app to background -> auto-pause.
+- APK re-released. Still to do for M-5: release keystore (the user must own and back it up), .aab (needs
+  gradle_build with android_source.zip), privacy policy page. Waiting on the user's phone test.
+
 ### 2026-12-21 ~22:50 UTC: first Android APK
 - Debug APK (80 MB, arm64, Vulkan, landscape) on branch android-build: tools/release_android.sh. SDK/NDK/templates in
   /home/user/deps (see the script header to rebuild after a container reset). Effekseer + Terrain3D built for arm64
