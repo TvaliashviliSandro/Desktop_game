@@ -82,6 +82,11 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
   ozz-built walk/idle/sing + blending, OzzPilgrimRig skinned robe mesh; Linux + Windows). Notes will be in
   tools/ozz_notes.md. When done: swap Pilgrim's procedural body for OzzPilgrimRig (keep fallback),
   bin/ is gitignored, add the Windows dll to the release, commit.
+- 02:35: DONE. ozz-animation (guillaumeblanc) is the pilgrims' animation runtime: addons/ozz_godot
+  (C++ GDExtension, 18-joint rig + walk/idle/sing built with ozz offline builders, ozz Sampling/Blending/
+  LocalToModel jobs drive a Skeleton3D + skinned robe). Pilgrim uses it when present (dark robes,
+  lantern held out), else the old procedural body. shots/v9_ozz_5.2.png. All 10 requested repos are now
+  in use except WickedEngine (separate engine, not combinable).
 - NEXT after that: richer pilgrim behaviours (leader/follower, helping each other), Hush shades.
 
 ### 2026-12-21 02:00 UTC

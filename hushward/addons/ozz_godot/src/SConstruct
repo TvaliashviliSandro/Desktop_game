@@ -1,0 +1,76 @@
+#!/usr/bin/env python
+# ozz_godot GDExtension build: compiles guillaumeblanc/ozz-animation (base,
+# runtime, offline builders) straight into the extension library.
+#
+# Usage (from a build dir that contains godot-cpp/ and this SConstruct):
+#   scons -j2 platform=linux target=template_debug   OZZ_DIR=... SRC_DIR=... OUT_DIR=...
+#   scons -j2 platform=windows target=template_release use_mingw=yes ...
+import os
+
+ARGUMENTS.setdefault("api_version", "4.6")
+OZZ_DIR = ARGUMENTS.pop("OZZ_DIR", os.environ.get("OZZ_DIR", "/home/user/deps/ozz-animation"))
+SRC_DIR = ARGUMENTS.pop("SRC_DIR", os.environ.get("SRC_DIR", "/home/user/hushward/addons/ozz_godot/src"))
+OUT_DIR = ARGUMENTS.pop("OUT_DIR", os.environ.get("OUT_DIR", "/home/user/hushward/addons/ozz_godot/bin"))
+
+env = SConscript("godot-cpp/SConstruct")
+
+# godot-cpp's static library is built with this same env object, so anything
+# appended to it changes the godot-cpp compile commands. Our godot-cpp copy was
+# prebuilt by Terrain3D's SConstruct (copied together with its .sconsign.dblite),
+# so mirror Terrain3D's appends to reuse those objects instead of rebuilding.
+if ARGUMENTS.get("match_terrain3d", "yes") == "yes":
+    env.Append(CPPPATH=["src/"])
+    if env["target"] != "template_release":
+        env.Append(CPPPATH=["tests/"])
+        env.Append(CPPDEFINES=["TERRAIN3D_TESTS"])
+env = env.Clone()
+
+env.Append(CPPPATH=[SRC_DIR, OZZ_DIR + "/include", OZZ_DIR + "/src"])
+
+ozz_sources = [
+    # ozz_base
+    "base/memory/allocator.cc", "base/platform.cc", "base/log.cc",
+    "base/containers/string_archive.cc", "base/encode/group_varint.cc",
+    "base/io/archive.cc", "base/io/stream.cc", "base/maths/box.cc",
+    "base/maths/simd_math.cc", "base/maths/math_archive.cc",
+    "base/maths/soa_math_archive.cc", "base/maths/simd_math_archive.cc",
+    # ozz_animation (runtime)
+    "animation/runtime/animation.cc", "animation/runtime/animation_utils.cc",
+    "animation/runtime/blending_job.cc", "animation/runtime/local_to_model_job.cc",
+    "animation/runtime/sampling_job.cc", "animation/runtime/skeleton.cc",
+    "animation/runtime/skeleton_utils.cc", "animation/runtime/ik_aim_job.cc",
+    "animation/runtime/ik_two_bone_job.cc", "animation/runtime/track.cc",
+    "animation/runtime/track_sampling_job.cc", "animation/runtime/track_triggering_job.cc",
+    "animation/runtime/motion_blending_job.cc",
+    # ozz_animation_offline (Raw* + builders)
+    "animation/offline/raw_skeleton.cc", "animation/offline/raw_skeleton_archive.cc",
+    "animation/offline/raw_animation.cc", "animation/offline/raw_animation_archive.cc",
+    "animation/offline/raw_animation_utils.cc", "animation/offline/skeleton_builder.cc",
+    "animation/offline/animation_builder.cc", "animation/offline/animation_optimizer.cc",
+    "animation/offline/additive_animation_builder.cc",
+]
+
+tag = "{}.{}.{}".format(env["platform"], env["target"], env["arch"])
+VariantDir("build/{}/ozz".format(tag), OZZ_DIR + "/src", duplicate=0)
+VariantDir("build/{}/ext".format(tag), SRC_DIR, duplicate=0)
+
+ozz_env = env.Clone()
+# ozz sources are third-party: silence their warnings.
+ozz_env.Append(CCFLAGS=["-w"])
+objs = [ozz_env.SharedObject("build/{}/ozz/{}".format(tag, s)) for s in ozz_sources]
+objs += [env.SharedObject("build/{}/ext/{}".format(tag, s))
+         for s in ["register_types.cpp", "ozz_pilgrim_animator.cpp"]]
+
+if env["platform"] == "windows" and not env.get("is_msvc", False):
+    # Only system DLLs: no libstdc++-6.dll / libgcc_s / libwinpthread.
+    env.Append(LINKFLAGS=["-static", "-static-libgcc", "-static-libstdc++"])
+elif env["platform"] == "linux":
+    env.Append(LINKFLAGS=["-static-libstdc++", "-static-libgcc"])
+
+debug_or_release = "release" if env["target"] == "template_release" else "debug"
+library = env.SharedLibrary(
+    "{}/libozz_godot.{}.{}.{}{}".format(OUT_DIR, env["platform"], debug_or_release,
+                                        env["arch"], env["SHLIBSUFFIX"]),
+    source=objs,
+)
+Default(library)

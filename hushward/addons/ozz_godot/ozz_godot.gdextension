@@ -1,0 +1,13 @@
+[configuration]
+
+entry_symbol = "ozz_godot_init"
+compatibility_minimum = 4.6
+reloadable = false
+
+[libraries]
+
+linux.debug.x86_64 = "res://addons/ozz_godot/bin/libozz_godot.linux.debug.x86_64.so"
+linux.release.x86_64 = "res://addons/ozz_godot/bin/libozz_godot.linux.release.x86_64.so"
+; No separate Windows debug build: the release DLL also loads in debug templates/editor.
+windows.debug.x86_64 = "res://addons/ozz_godot/bin/libozz_godot.windows.release.x86_64.dll"
+windows.release.x86_64 = "res://addons/ozz_godot/bin/libozz_godot.windows.release.x86_64.dll"

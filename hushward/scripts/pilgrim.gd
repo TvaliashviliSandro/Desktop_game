@@ -38,6 +38,7 @@ var foot_l: MeshInstance3D
 var foot_r: MeshInstance3D
 var staff: Node3D
 var marker: Label3D
+var rig: Node3D  # OzzPilgrimRig (ozz-animation) when the extension is present
 
 var _repath_t := 0.0
 var _walk_phase := 0.0
@@ -180,10 +181,29 @@ func _build_visual() -> void:
 	lantern.light_color = lantern_color
 	lantern.light_energy = 2.2
 	lantern.omni_range = 9.0
-	lantern.omni_attenuation = 1.4
+	lantern.omni_attenuation = 1.9
 	lantern.shadow_enabled = false
 	lantern.position = lantern_mesh.position
 	staff.add_child(lantern)
+
+	# ozz-animation body: a skinned robed figure driven by ozz-sampled, ozz-blended clips.
+	if ClassDB.class_exists("OzzPilgrimAnimator"):
+		rig = load("res://addons/ozz_godot/pilgrim_rig.gd").new()
+		rig.scale = Vector3.ONE * 0.8
+		# dark, weathered robes: the lanterns are bright and close
+		var tint := Color(0.17, 0.15, 0.16).lerp(lantern_color, 0.06)
+		rig.set("robe_color", tint)
+		rig.set("hood_color", tint.darkened(0.15))
+		rig.set("trim_color", Color(0.38, 0.3, 0.2))
+		rig.set("skin_color", Color(0.55, 0.45, 0.38))
+		body_pivot.add_child(rig)
+		if rig.is_active():
+			for n in [cloak, head, foot_l, foot_r, staff.get_child(0)]:
+				n.visible = false
+			staff.position = Vector3(0.42, -0.25, -0.3)  # lantern held out, away from the robe
+		else:
+			rig.queue_free()
+			rig = null
 
 	marker = Label3D.new()
 	marker.text = "?"
@@ -469,6 +489,8 @@ func _animate(delta: float, spd: float) -> void:
 		if face.length() > 0.1:
 			var yaw := atan2(-face.x, -face.z)
 			body_pivot.rotation.y = lerp_angle(body_pivot.rotation.y, yaw, clampf(delta * 8.0, 0, 1))
+	if rig:
+		rig.set_motion(spd if moving else 0.0, state == State.SING)
 	var s := sin(_walk_phase)
 	var amp := 1.0 if moving else 0.0
 	foot_l.position.z = s * 0.16 * amp
