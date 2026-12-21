@@ -75,7 +75,7 @@ func _ready() -> void:
 	viewer = VoxelViewer.new()
 	viewer.view_distance = 224
 	viewer.requires_collisions = true
-	spirit.add_child(viewer)
+	add_child(viewer)  # moved to the camera's focus every frame (it used to stay at the origin)
 
 	trails = Trails.new()
 	trails.game = self
@@ -185,6 +185,10 @@ func _build_environment() -> void:
 
 
 func _process(delta: float) -> void:
+	# The voxel world streams in around the viewer: keep it where the player is looking, and
+	# a little ahead of the pilgrims, so the world never ends.
+	if spirit and spirit.pivot:
+		viewer.global_position = spirit.pivot.global_position
 	if _world_ready:
 		_frame += 1
 	if not _world_ready:
@@ -213,6 +217,15 @@ func _process(delta: float) -> void:
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-far") and _world_ready:
+		if _frame == 30:
+			spirit.following = false
+			spirit.focus = Vector3(0, world.generated_height(0, -600), -600)
+			spirit.snap()
+		if _frame == 900:
+			var space := get_world_3d().direct_space_state
+			var g := world.ground_hit(0, -600, space)
+			print("TEST far: meshed=%s ground=%.1f generated=%.1f" % [world.terrain.is_area_meshed(AABB(Vector3(-20, world.generated_height(0, -600) - 10, -620), Vector3(40, 20, 40))), g, world.generated_height(0, -600)])
 	if _args.has("test-gather") and _world_ready and _frame == 20:
 		current_beacon.kind = Beacon.Kind.GATHERING
 		pilgrims[0].arrived.emit(pilgrims[0])
@@ -221,6 +234,7 @@ func _process(delta: float) -> void:
 		current_beacon.light()
 		spirit.following = false
 		spirit.focus = current_beacon.global_position
+		spirit.snap()
 	if _args.has("test-restart") and _world_ready and _frame == 600 and not OS.has_environment("HW_RESTARTED"):
 		OS.set_environment("HW_RESTARTED", "1")
 		print("TEST restarting scene")
@@ -239,6 +253,7 @@ func _process(delta: float) -> void:
 		sh.global_position = pilgrims[0].global_position + Vector3(3.0, 0, 2.0)
 		spirit.following = false
 		spirit.focus = sh.global_position
+		spirit.snap()
 	if _args.has("test-tunnel") and _world_ready and _frame == 20:
 		echo = 200.0
 		var a := _spawn_point + Vector3(0, -0.2, 0)
@@ -249,6 +264,7 @@ func _process(delta: float) -> void:
 		print("TEST tunnel ok=%s from %s to %s" % [spirit.do_tunnel(a, b), a, b])
 		spirit.following = false
 		spirit.focus = a.lerp(b, 0.3)
+		spirit.snap()
 	if _args.has("test-boulder") and _world_ready:
 		_test_boulder()
 	if _args.has("trace") and _frame % 30 == 0 and _world_ready:
@@ -642,6 +658,7 @@ func _handle_test_capture() -> void:
 			spirit.yaw = float(c[0])
 			spirit.pitch = float(c[1])
 			spirit.distance = float(c[2])
+			spirit.snap()
 	if _frame == frames + 1:
 		spirit.cursor.visible = false
 		spirit.cursor.set_process(false)

@@ -13,7 +13,7 @@ var follow: Node3D
 func _ready() -> void:
 	surface = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(1400, 1400)
+	pm.size = Vector2(4000, 4000)
 	pm.subdivide_width = 1
 	pm.subdivide_depth = 1
 	surface.mesh = pm

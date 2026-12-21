@@ -18,66 +18,99 @@ var dying := false
 
 
 func _ready() -> void:
+	# A hunched, hooded wisp of cloth with no legs; it leans toward what it hunts.
 	body = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.55
-	sm.height = 1.5
-	body.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.01, 0.01, 0.02)
-	m.roughness = 1.0
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color.a = 0.9
+	body.mesh = PropMeshes.cloak(get_instance_id() % 5 + 1)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/props/shade_cloak.gdshader")
 	body.material_override = m
-	body.position.y = 0.75
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.position.y = 0.0
 	add_child(body)
+	# dark void inside the hood, so the face opening reads as an empty hole
+	var void_mi := MeshInstance3D.new()
+	var vs := SphereMesh.new()
+	vs.radius = 0.2
+	vs.height = 0.36
+	void_mi.mesh = vs
+	var vmat := StandardMaterial3D.new()
+	vmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	vmat.albedo_color = Color(0, 0, 0)
+	void_mi.material_override = vmat
+	void_mi.position = Vector3(0, 1.3, -0.2)
+	body.add_child(void_mi)
 	var eye_mat := StandardMaterial3D.new()
 	eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	eye_mat.albedo_color = Color(0.6, 0.75, 1.0)
+	eye_mat.albedo_color = Color(0.75, 0.88, 1.0)
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow_mat.albedo_texture = PropMeshes.soft_texture()
+	glow_mat.albedo_color = Color(0.4, 0.6, 1.0, 0.55)
+	glow_mat.no_depth_test = false
 	for side in [-1, 1]:
 		var e := MeshInstance3D.new()
 		var em := SphereMesh.new()
-		em.radius = 0.05
-		em.height = 0.1
+		em.radius = 0.028
+		em.height = 0.04
+		em.radial_segments = 8
+		em.rings = 4
 		e.mesh = em
 		e.material_override = eye_mat
-		e.position = Vector3(0.14 * side, 1.15, -0.45)
-		add_child(e)
+		e.position = Vector3(0.075 * side, 1.31, -0.47)
+		body.add_child(e)
+		var glow := MeshInstance3D.new()
+		var gq := QuadMesh.new()
+		gq.size = Vector2(0.13, 0.13)
+		glow.mesh = gq
+		glow.material_override = glow_mat
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		e.add_child(glow)
 		eyes.append(e)
 	# trailing smoke
 	var smoke := GPUParticles3D.new()
 	smoke.amount = 40
-	smoke.lifetime = 1.6
+	smoke.lifetime = 1.8
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3.UP
 	pm.spread = 40.0
 	pm.initial_velocity_min = 0.2
-	pm.initial_velocity_max = 0.6
+	pm.initial_velocity_max = 0.5
 	pm.gravity = Vector3(0, 0.3, 0)
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.5
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = 0.5
+	pm.emission_ring_inner_radius = 0.2
+	pm.emission_ring_height = 0.2
 	pm.scale_min = 2.0
 	pm.scale_max = 4.0
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.4))
+	sc.add_point(Vector2(1, 1.0))
+	var sct := CurveTexture.new()
+	sct.curve = sc
+	pm.scale_curve = sct
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var rt := GradientTexture1D.new()
+	rt.gradient = ramp
+	pm.color_ramp = rt
 	smoke.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.25, 0.25)
+	q.size = Vector2(0.3, 0.3)
 	var qm := StandardMaterial3D.new()
 	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qm.albedo_color = Color(0.0, 0.0, 0.02, 0.35)
-	var soft := GradientTexture2D.new()  # round, soft-edged puff instead of a hard square
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	soft.gradient = g
-	qm.albedo_texture = soft
+	qm.vertex_color_use_as_albedo = true
+	qm.albedo_color = Color(0.0, 0.0, 0.03, 0.4)
+	qm.albedo_texture = PropMeshes.soft_texture()  # round, soft-edged puff instead of a hard square
 	q.material = qm
 	smoke.draw_pass_1 = q
-	smoke.position.y = 0.6
+	smoke.position.y = 0.15
 	add_child(smoke)
 
 
@@ -97,9 +130,10 @@ func _physics_process(delta: float) -> void:
 	if dying:
 		return
 	_t += delta
-	# Bob and flicker
-	body.position.y = 0.75 + sin(_t * 2.3) * 0.08
-	body.scale = Vector3(1.0 + sin(_t * 3.1) * 0.06, 1.0 + cos(_t * 2.7) * 0.05, 1.0)
+	# Hover, slow sway and breathing
+	body.position.y = 0.05 + sin(_t * 1.6) * 0.05
+	body.rotation = Vector3(sin(_t * 0.9) * 0.06, sin(_t * 0.5) * 0.08, sin(_t * 0.7 + 1.0) * 0.07)
+	body.scale = Vector3(1.0 + sin(_t * 2.1) * 0.03, 1.0 + cos(_t * 1.9) * 0.025, 1.0 + sin(_t * 2.1) * 0.03)
 
 	# Driven back by the light of a lit beacon
 	for b in game.beacons:

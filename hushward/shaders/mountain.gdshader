@@ -58,31 +58,55 @@ vec3 triplanar_tex(sampler2D tex, vec3 p, vec3 w) {
 		 + texture(tex, p.xy * tex_scale).rgb * w.z;
 }
 
+// Rock relief height in world space: big chunky plates + fine grain (+ Material Maker texture).
+float relief(vec3 p, vec3 w) {
+	float h = fbm(p * 0.45) * 0.9 + fbm(p * 1.9) * 0.28 + fbm(p * 6.0) * 0.06;
+	return h;
+}
+
 void fragment() {
-	vec3 n = normalize(wnorm);
-	vec3 w = pow(abs(n), vec3(4.0));
+	vec3 n0 = normalize(wnorm);
+	vec3 w = pow(abs(n0), vec3(4.0));
 	w /= (w.x + w.y + w.z);
 
-	// Strata: horizontal rock layers give mountains a readable scale.
-	float strata = sin(wpos.y * 1.7 + fbm(wpos * 0.15) * 6.0) * 0.5 + 0.5;
-	float grain = fbm(wpos * 1.3);
-	vec3 rock = mix(rock_dark, rock_color, clamp(strata * 0.6 + grain * 0.7, 0.0, 1.0));
-	if (has_rock_textures) {
-		// Material Maker rock: use its luminance only, so it adds detail without warming the palette
-		float detail = dot(triplanar_tex(rock_albedo, wpos, w), vec3(0.333));
-		rock *= mix(0.55, 1.55, smoothstep(0.2, 0.55, detail));
-	}
-
-	float flatness = smoothstep(0.45, 0.97, n.y);
+	float flat0 = smoothstep(0.45, 0.97, n0.y);
 	float rel_h = wpos.y + wpos.z * snow_rise; // height above the local valley ramp
 	float drift = fbm(wpos * 0.35 + vec3(0.0, 0.0, wpos.x * 0.05));
-	float snow_amt = flatness * smoothstep(snow_line - 14.0, snow_line + 10.0, rel_h + fbm(wpos * 0.12) * 16.0);
-	snow_amt *= smoothstep(0.25, 0.7, drift + flatness * 0.35);
+	float snow_amt = flat0 * smoothstep(snow_line - 14.0, snow_line + 10.0, rel_h + fbm(wpos * 0.12) * 16.0);
+	snow_amt *= smoothstep(0.25, 0.7, drift + flat0 * 0.35);
+
+	// --- Bump: perturb the real lighting normal with the relief gradient (less under snow).
+	float e = 0.08;
+	float h0 = relief(wpos, w);
+	vec3 grad = vec3(relief(wpos + vec3(e, 0, 0), w) - h0,
+					 relief(wpos + vec3(0, e, 0), w) - h0,
+					 relief(wpos + vec3(0, 0, e), w) - h0) / e;
+	float detail_tex = 0.5;
+	if (has_rock_textures) {
+		detail_tex = dot(triplanar_tex(rock_albedo, wpos, w), vec3(0.333));
+	}
+	float bump = mix(0.55, 0.12, snow_amt);
+	vec3 n = normalize(n0 - (grad - n0 * dot(grad, n0)) * bump);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+
+	// --- Colour
+	// Strata: horizontal rock layers give mountains a readable scale.
+	float strata = sin(wpos.y * 1.3 + fbm(wpos * 0.12) * 7.0) * 0.5 + 0.5;
+	float grain = fbm(wpos * 1.3);
+	vec3 rock = mix(rock_dark, rock_color, clamp(strata * 0.45 + h0 * 0.6 + grain * 0.25, 0.0, 1.0));
+	rock *= mix(0.65, 1.35, smoothstep(0.2, 0.6, detail_tex));
+	// cavities darker, exposed edges lighter (fake curvature from the relief)
+	rock *= mix(0.75, 1.15, smoothstep(0.3, 0.75, h0));
+	// a faint cold-blue sheen on steep faces, warm-grey on gentler ones
+	rock = mix(rock * vec3(0.92, 0.95, 1.08), rock * vec3(1.05, 1.0, 0.95), flat0);
+
+	float flatness = smoothstep(0.45, 0.97, n.y);
 	float moss_amt = flatness * (1.0 - smoothstep(4.0, 18.0, rel_h + fbm(wpos * 0.3) * 8.0));
+	moss_amt *= smoothstep(0.3, 0.6, fbm(wpos * 0.5 + 3.0));
 
 	vec3 col = rock;
-	col = mix(col, moss_color * (0.7 + grain * 0.6), moss_amt);
-	col = mix(col, snow_color * (0.9 + grain * 0.15), snow_amt);
+	col = mix(col, moss_color * (0.75 + grain * 0.5), moss_amt);
+	col = mix(col, snow_color * (0.92 + grain * 0.1), snow_amt);
 
 	// Worn trails left by pilgrims' feet
 	vec2 tuv = (wpos.xz - trail_rect.xy) / trail_rect.zw;
@@ -96,10 +120,8 @@ void fragment() {
 	col = mix(col, vec3(dot(col, vec3(0.33))) * 0.35, hushed);
 
 	ALBEDO = col;
-	ROUGHNESS = mix(0.92, 0.55, snow_amt);
-	SPECULAR = 0.35;
-	if (has_rock_textures) {
-		// detail normal from the rock texture's luminance slope (cheap)
-		// (detail normals skipped: naive triplanar tangent normals look wrong on voxel meshes)
-	}
+	ROUGHNESS = mix(0.9, 0.45, snow_amt);
+	SPECULAR = mix(0.3, 0.6, snow_amt);
+	// snow glitter
+	EMISSION = vec3(0.6, 0.7, 1.0) * snow_amt * pow(max(0.0, fbm(wpos * 9.0) - 0.62) * 2.6, 6.0) * 0.6;
 }

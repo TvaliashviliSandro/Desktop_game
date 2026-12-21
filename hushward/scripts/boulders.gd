@@ -8,14 +8,10 @@ const PER_BEACON := 14
 
 var game: Node
 var rng := RandomNumberGenerator.new()
-var _rock_mat: StandardMaterial3D
 
 
 func _ready() -> void:
 	rng.seed = 99173
-	_rock_mat = StandardMaterial3D.new()
-	_rock_mat.albedo_color = Color(0.36, 0.35, 0.38)
-	_rock_mat.roughness = 0.95
 
 
 ## Scatter boulders on steep-ish ground between two points (the next leg of the climb).
@@ -60,14 +56,11 @@ func _spawn(ground: Vector3, r: float) -> void:
 	cs.shape = sh
 	rb.add_child(cs)
 	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = r
-	sm.height = r * 2.0
-	sm.radial_segments = 9
-	sm.rings = 6
-	mi.mesh = sm
-	mi.material_override = _rock_mat
-	mi.scale = Vector3(rng.randf_range(0.9, 1.15), rng.randf_range(0.75, 0.95), rng.randf_range(0.9, 1.15))
+	mi.mesh = RockMesh.get_mesh(rng.randi())  # one of a few cached sculpted variants
+	mi.material_override = RockMesh.material()
+	# The mesh spans roughly 0.8-1.1 of its radius; scale it to sit within the collision sphere.
+	mi.scale = Vector3(rng.randf_range(0.98, 1.12), rng.randf_range(0.92, 1.05), rng.randf_range(0.98, 1.12)) * r
+	mi.rotation.y = rng.randf() * TAU
 	rb.add_child(mi)
 	rb.set_meta("radius", r)
 	add_child(rb)

@@ -18,9 +18,9 @@ func build(p_seed: int) -> void:
 	seed_value = p_seed
 	generator = _make_generator()
 	mesher = VoxelMesherTransvoxel.new()
-	# meshoptimizer (zeux) is what godot_voxel uses for this simplification pass.
-	mesher.mesh_optimization_enabled = true
-	mesher.mesh_optimization_error_threshold = 0.004
+	# meshoptimizer (zeux) simplification is available here, but it merged the surface into large flat
+	# triangles (sharp facets). Smooth terrain matters more: keep full-detail meshes.
+	mesher.mesh_optimization_enabled = false
 
 	terrain = VoxelTerrain.new()
 	terrain.name = "VoxelTerrain"
@@ -34,7 +34,7 @@ func build(p_seed: int) -> void:
 	add_child(terrain)
 	tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_SDF
-	tool.sdf_scale = 1.0
+	tool.sdf_scale = 0.5
 
 
 func _noise(period: float, fractal: int, octaves: int, s: int) -> ZN_FastNoiseLite:
@@ -60,7 +60,7 @@ func _make_generator() -> VoxelGeneratorGraph:
 	var nb := f.create_node(VoxelGraphFunction.NODE_FAST_NOISE_2D, Vector2(200, 150))
 	f.set_node_param_by_name(nb, "noise", _noise(70.0, ZN_FastNoiseLite.FRACTAL_FBM, 3, seed_value + 1))
 	var nc := f.create_node(VoxelGraphFunction.NODE_FAST_NOISE_3D, Vector2(200, 300))
-	f.set_node_param_by_name(nc, "noise", _noise(26.0, ZN_FastNoiseLite.FRACTAL_FBM, 2, seed_value + 2))
+	f.set_node_param_by_name(nc, "noise", _noise(14.0, ZN_FastNoiseLite.FRACTAL_FBM, 3, seed_value + 2))
 	var nd := f.create_node(VoxelGraphFunction.NODE_FAST_NOISE_2D, Vector2(200, 450))
 	f.set_node_param_by_name(nd, "noise", _noise(900.0, ZN_FastNoiseLite.FRACTAL_FBM, 2, seed_value + 3))
 	for n in [na, nb, nd]:
@@ -74,7 +74,9 @@ func _make_generator() -> VoxelGeneratorGraph:
 	# Surface height: rising ramp northward + ridged spines (scaled by a slow mask so some areas
 	# are gentle high valleys and others are savage peaks) + detail. Crags carve the walls.
 	# r: ridge strength 0..1, cubed so valleys stay walkable and peaks turn savage.
-	var expr := "y + z*%f - clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*(80 + d*45) - d*20 - b*6 + c*6.5" % RISE_PER_METER
+	# Terraced mountains: the height is partly snapped to 7 m steps, giving ledges and cliff bands
+	# (readable mountain shapes, and natural paths for the pilgrims); small crags roughen the walls.
+	var expr := "y - lerp((clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*(80 + d*45) + d*20 + b*6 - z*%f), stepify((clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*clamp(a*0.5 + 0.55, 0, 1)*(80 + d*45) + d*20 + b*6 - z*%f), 7.0), 0.4) + c*2.8" % [RISE_PER_METER, RISE_PER_METER]
 	f.set_node_param_by_name(ex, "expression", expr)
 	f.set_expression_node_inputs(ex, PackedStringArray(["y", "z", "a", "b", "c", "d"]))
 	f.add_connection(iy, 0, ex, 0)

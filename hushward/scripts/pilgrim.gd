@@ -197,11 +197,16 @@ func _build_visual() -> void:
 		rig.set("hood_color", tint.darkened(0.15))
 		rig.set("trim_color", Color(0.38, 0.3, 0.2))
 		rig.set("skin_color", Color(0.55, 0.45, 0.38))
+		rig.set("lantern_color", lantern_color)
 		body_pivot.add_child(rig)
 		if rig.is_active():
-			for n in [cloak, head, foot_l, foot_r, staff.get_child(0)]:
+			for n in [cloak, head, foot_l, foot_r, staff.get_child(0), lantern_mesh]:
 				n.visible = false
-			staff.position = Vector3(0.42, -0.25, -0.3)  # lantern held out, away from the robe
+			# the real light rides the rig's own swinging crook lantern
+			var ln: Node3D = rig.get_lantern_node()
+			if ln:
+				lantern.reparent(ln, false)
+				lantern.position = Vector3(0, 0, -0.15)
 		else:
 			rig.queue_free()
 			rig = null

@@ -33,5 +33,7 @@ void fragment() {
 	// faint cold glints, like breath
 	col += vec3(0.25, 0.3, 0.45) * pow(n, 6.0) * 0.6;
 	ALBEDO = col;
-	ALPHA = clamp(under * 1.4 + 0.15, 0.0, 0.97);
+	// fade out toward the edge of the sheet so it never shows a hard horizon line
+	float edge = 1.0 - smoothstep(700.0, 1900.0, length(wpos.xz - (INV_VIEW_MATRIX[3].xz)));
+	ALPHA = clamp(under * 1.4 + 0.15, 0.0, 0.97) * edge;
 }
