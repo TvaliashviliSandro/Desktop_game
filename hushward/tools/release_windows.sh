@@ -3,8 +3,11 @@
 set -e
 cd /home/user/hushward
 rm -rf build/windows build/Hushward-windows build/Hushward-windows.zip && mkdir -p build/windows
+STAMP="$(date -u '+%Y-%m-%d %H:%M') UTC"
+sed -i "s/^const BUILD := .*/const BUILD := \"$STAMP\"/" scripts/version.gd
 timeout 600 /home/user/deps/godot/bin/godot.linuxbsd.editor.x86_64 --headless --path . --export-release "Windows Desktop" build/windows/Hushward.exe 2>&1 | grep -E "^ERROR|SCRIPT ERROR" || true
 test -f build/windows/Hushward.exe
+sed -i 's/^const BUILD := .*/const BUILD := "dev"/' scripts/version.gd
 cd build && mkdir Hushward-windows && cp windows/Hushward.exe windows/*.dll ../HOW_TO_PLAY.txt Hushward-windows/
 python3 -c "import shutil; shutil.make_archive('Hushward-windows','zip','.','Hushward-windows')"
 D=/tmp/claude-0/s/836795451054/scratchpad/winbranch

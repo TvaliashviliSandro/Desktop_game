@@ -102,6 +102,23 @@ func _ready() -> void:
 	add_child(pm)
 	pm.load_settings.call_deferred()
 
+	# Build + plugin status in the corner, so a player can tell us exactly what is running.
+	var status := CanvasLayer.new()
+	status.layer = 20
+	var sl := Label.new()
+	var ok := func(c: String) -> String: return "ok" if ClassDB.class_exists(c) else "MISSING"
+	sl.text = "Hushward %s   ·   animation %s   ·   effects %s   ·   far terrain %s" % [BuildInfo.BUILD,
+		ok.call("OzzPilgrimAnimator"), ok.call("EffekseerEmitter3D"), ok.call("Terrain3D")]
+	sl.add_theme_font_size_override("font_size", 13)
+	sl.add_theme_color_override("font_color", Color(0.75, 0.8, 0.9, 0.55))
+	sl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	sl.position = Vector2(-620, -24)
+	sl.size = Vector2(610, 20)
+	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status.add_child(sl)
+	add_child(status)
+	print(sl.text)
+
 	# Tell the player (and the log) if the ozz-animation plugin didn't load on this PC.
 	if not ClassDB.class_exists("OzzPilgrimAnimator"):
 		push_warning("Hushward: ozz_godot extension NOT loaded: pilgrims use the simple fallback body")
