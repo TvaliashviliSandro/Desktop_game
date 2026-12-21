@@ -248,8 +248,8 @@ static func _cloth_material() -> StandardMaterial3D:
 		m.metallic_specular = 0.25
 		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 		m.rim_enabled = true
-		m.rim = 0.12
-		m.rim_tint = 0.6
+		m.rim = 0.4  # cool rim from the moon: silhouettes read against the dark
+		m.rim_tint = 0.25
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_mat_cloth = m
 	return _mat_cloth

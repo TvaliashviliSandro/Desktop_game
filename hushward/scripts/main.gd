@@ -19,6 +19,7 @@ var far: FarLands
 var audio: GameAudio
 var trails: Trails
 var guides: Guides
+var weather: Weather
 
 var pilgrims: Array[Pilgrim] = []
 var beacons: Array[Beacon] = []
@@ -78,6 +79,11 @@ func _ready() -> void:
 	viewer.requires_collisions = true
 	add_child(viewer)  # moved to the camera's focus every frame (it used to stay at the origin)
 
+	weather = Weather.new()
+	weather.game = self
+	if not _args.has("noweather"):
+		add_child(weather)
+
 	guides = Guides.new()
 	guides.game = self
 	add_child(guides)
@@ -95,6 +101,14 @@ func _ready() -> void:
 	pm.game = self
 	add_child(pm)
 	pm.load_settings.call_deferred()
+
+	# Tell the player (and the log) if the ozz-animation plugin didn't load on this PC.
+	if not ClassDB.class_exists("OzzPilgrimAnimator"):
+		push_warning("Hushward: ozz_godot extension NOT loaded: pilgrims use the simple fallback body")
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			hud.message("Animated pilgrims are unavailable on this PC (plugin did not load).", 8.0))
+	else:
+		print("Hushward: ozz_godot extension loaded")
 
 	hud = Hud.new()
 	hud.game = self
@@ -217,6 +231,8 @@ func _process(delta: float) -> void:
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-weather") and _world_ready and _frame == 50:
+		print("WEATHER in_tree=%s emitting=%s pos=%s cam=%s amount=%d" % [weather.is_inside_tree(), weather.snow.emitting, weather.snow.global_position, spirit.camera.global_position, weather.snow.amount])
 	if _args.has("test-guide") and _world_ready and _frame == 60:
 		echo = 100.0
 		var b := current_beacon.global_position

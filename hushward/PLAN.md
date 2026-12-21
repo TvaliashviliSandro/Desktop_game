@@ -85,6 +85,11 @@ route; pilgrims ("wizards") didn't look good. Fixes:
   click one to remove (60% refund). Route preview: amber ember dots along the navmesh path from the
   group through the lanterns to the beacon (stops where they would get stuck). --test-guide.
 - Pilgrim lantern glow toned down (glass 2.2, light 1.6, offset in front of the hood).
+- 10:30: user: "wizards are same-looking blobs". Cause: all robes were the same dark grey. Now
+  Pilgrim.LOOKS gives each pilgrim its own robe/hood/trim colours and height (0.72-0.9 scale);
+  rig rim 0.4 so silhouettes read. main.gd warns (log + HUD) if ozz_godot didn't load.
+- Weather (scripts/weather.gd): CPU-particle snowfall around the camera + mist wisps on the Hush
+  (GPUParticles did not draw under lavapipe; CPU particles are reliable everywhere).
 
 ### 2026-12-21 ~09:00 UTC: refinement pass after the user's first real playtest (Windows)
 User feedback: world stops loading after beacon 3, camera janky, models terrible, tools not smooth,

@@ -55,8 +55,25 @@ var _air_t := 0.0
 var _last_safe := Vector3.ZERO
 
 
+## Robe, hood, trim, height (0..1). Muted, dyed-wool colours that stay distinct by lantern light.
+const LOOKS := [
+	[Color(0.42, 0.12, 0.1), Color(0.3, 0.08, 0.07), Color(0.75, 0.6, 0.32), 0.7],    # madder red
+	[Color(0.5, 0.38, 0.14), Color(0.38, 0.28, 0.1), Color(0.3, 0.2, 0.1), 0.35],      # ochre
+	[Color(0.16, 0.26, 0.17), Color(0.11, 0.18, 0.12), Color(0.62, 0.55, 0.36), 0.9],  # moss green
+	[Color(0.16, 0.22, 0.36), Color(0.1, 0.14, 0.25), Color(0.7, 0.72, 0.75), 0.5],    # slate blue
+	[Color(0.3, 0.15, 0.3), Color(0.2, 0.1, 0.2), Color(0.8, 0.65, 0.4), 0.2],         # plum
+	[Color(0.62, 0.58, 0.5), Color(0.48, 0.44, 0.38), Color(0.32, 0.24, 0.16), 0.6],   # undyed wool
+	[Color(0.12, 0.12, 0.13), Color(0.07, 0.07, 0.08), Color(0.72, 0.18, 0.12), 1.0],  # black, red trim
+	[Color(0.35, 0.3, 0.12), Color(0.25, 0.22, 0.08), Color(0.2, 0.35, 0.3), 0.1],     # olive
+	[Color(0.18, 0.32, 0.36), Color(0.12, 0.22, 0.25), Color(0.85, 0.75, 0.5), 0.8],   # teal
+	[Color(0.45, 0.25, 0.15), Color(0.33, 0.17, 0.1), Color(0.9, 0.85, 0.7), 0.4],     # rust
+]
+var _look_index := 0
+
+
 func setup(p_game: Node, rng: RandomNumberGenerator, index: int) -> void:
 	game = p_game
+	_look_index = index
 	display_name = NAMES[index % NAMES.size()]
 	speed = rng.randf_range(2.2, 3.0)
 	courage = rng.randf_range(0.3, 1.0)
@@ -190,13 +207,13 @@ func _build_visual() -> void:
 	# ozz-animation body: a skinned robed figure driven by ozz-sampled, ozz-blended clips.
 	if ClassDB.class_exists("OzzPilgrimAnimator"):
 		rig = load("res://addons/ozz_godot/pilgrim_rig.gd").new()
-		rig.scale = Vector3.ONE * 0.8
-		# dark, weathered robes: the lanterns are bright and close
-		var tint := Color(0.17, 0.15, 0.16).lerp(lantern_color, 0.06)
-		rig.set("robe_color", tint)
-		rig.set("hood_color", tint.darkened(0.15))
-		rig.set("trim_color", Color(0.38, 0.3, 0.2))
-		rig.set("skin_color", Color(0.55, 0.45, 0.38))
+		# Every pilgrim looks different: their own robe, hood and trim colours, and height.
+		var look: Array = LOOKS[_look_index % LOOKS.size()]
+		rig.scale = Vector3.ONE * (0.72 + float(look[3]) * 0.18)
+		rig.set("robe_color", look[0])
+		rig.set("hood_color", look[1])
+		rig.set("trim_color", look[2])
+		rig.set("skin_color", Color(0.55, 0.45, 0.38).lerp(Color(0.38, 0.27, 0.2), float(look[3])))
 		rig.set("lantern_color", lantern_color)
 		rig.set("lantern_glow_energy", 2.2)  # a warm glass, not a white-hot blob
 		body_pivot.add_child(rig)
