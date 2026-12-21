@@ -78,6 +78,8 @@ scripts/dangers.gd (Dangers, child of main; --nodangers disables; --test-dangers
   beacon): crack decal + dust; collapse when pilgrim-seconds on it exceed 5 (warning at 2):
   digs a 3.2 m pit. The Raise brush within radius+2 m shores it up.
 - HUD tip titles for surge/storm/ledge. Bot seeds 1/3: lit 2/2 (seed 1 only 1 alive: harder).
+- 15:02 check-in: Difficulty setting (pause menu > Settings: Gentle / Normal / Harsh, saved).
+  main.diff(g, n, h) scales Hush rate, surge height, ledge crack time, storm slowdown, Echo regen.
 
 ### 2026-12-21 ~12:40 UTC: Expansion 1 (user: "works great!! now expand on it")
 - Journey with an end: REGIONS (main.gd) change every 3 beacons: region card (hud.region_card), fog

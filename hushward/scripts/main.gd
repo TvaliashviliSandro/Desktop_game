@@ -26,6 +26,12 @@ const STORY := [
 	"The Crown. Every lantern that was ever carried here, burning at once.",
 ]
 var victory := false
+## 0 Gentle, 1 Normal, 2 Harsh (pause menu > Settings). Scales the dangers.
+var difficulty := 1
+
+
+func diff(gentle: float, normal: float, harsh: float) -> float:
+	return [gentle, normal, harsh][clampi(difficulty, 0, 2)]
 var _region := -1
 var _avalanche_cd := 0.0
 var hovered_pilgrim: Node = null
@@ -451,7 +457,7 @@ func begin_journey() -> void:
 	started = true
 	trails.recenter(pilgrim_centroid())
 	audio.start()
-	hush.rate = 0.045
+	hush.rate = 0.045 * diff(0.75, 1.0, 1.25)
 	hud.hide_title()
 	hud.message("They climb. You are the mountain: shape a way for them.", 5.0)
 	_send_pilgrims_to(current_beacon)
@@ -563,7 +569,7 @@ func _update_game(delta: float) -> void:
 		for p in pilgrims:
 			if p.is_alive() and not p.stuck and not p.is_in_group("stray"):
 				group_back = maxf(group_back, p.flat_distance_to_target())
-	echo = minf(echo_max, echo + delta * 0.9 * (dangers.echo_factor() if dangers.is_inside_tree() else 1.0))  # the mountain slowly gathers its will
+	echo = minf(echo_max, echo + delta * 0.9 * diff(1.25, 1.0, 0.85) * (dangers.echo_factor() if dangers.is_inside_tree() else 1.0))  # the mountain slowly gathers its will
 
 	# Strays: lone pilgrims waiting on the mountainside join when the group passes.
 	for s in get_tree().get_nodes_in_group("stray"):
@@ -686,7 +692,7 @@ func _on_pilgrim_arrived(p: Pilgrim) -> void:
 		beacons_lit += 1
 		_bot_last_d = -1.0
 		echo = minf(echo_max, echo + 25.0)
-		hush.rate += 0.012
+		hush.rate += 0.012 * diff(0.75, 1.0, 1.25)
 		if beacons_lit - 1 < STORY.size():
 			get_tree().create_timer(4.8).timeout.connect(hud.message.bind(STORY[beacons_lit - 1], 7.0))
 		match current_beacon.kind:

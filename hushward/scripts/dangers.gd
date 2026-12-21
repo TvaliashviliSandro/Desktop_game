@@ -24,7 +24,7 @@ func _ready() -> void:
 
 ## Pilgrims walk slower in a blizzard; Echo regenerates slower.
 func speed_factor() -> float:
-	return 1.0 - 0.3 * storm
+	return 1.0 - game.diff(0.15, 0.3, 0.4) * storm
 
 
 func echo_factor() -> float:
@@ -46,7 +46,7 @@ func _update_surges(delta: float) -> void:
 	if _surge_warn >= 0.0:
 		_surge_warn -= delta
 		if _surge_warn < 0.0:
-			var h: float = 6.0 + 1.5 * game.beacons_lit
+			var h: float = (6.0 + 1.5 * game.beacons_lit) * game.diff(0.6, 1.0, 1.3)
 			game.hush.surge(h, 7.0)
 			game.audio.sfx("quiet", -2.0, 0.5)
 			game.hud.message("The Hush surges!", 3.0)
@@ -195,7 +195,7 @@ func _update_ledges(delta: float) -> void:
 				game.hud.message("The ledge is cracking!", 2.0)
 				game.audio.sfx("rumble", -6.0, 1.4)
 				game.hud.tip("ledge", "Cracked ledges collapse if pilgrims linger on them. Raise the ground on a cracked spot before they reach it to shore it up.")
-			if t > 5.0:
+			if t > 5.0 * game.diff(1.6, 1.0, 0.8):
 				_collapse(l)
 		else:
 			l.set_meta("t", maxf(0.0, l.get_meta("t") - delta * 0.5))

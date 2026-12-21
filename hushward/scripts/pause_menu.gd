@@ -6,6 +6,7 @@ extends CanvasLayer
 var game: Node
 var panel: Control           # the whole overlay; visible while paused
 var quality_btn: Button
+var difficulty_btn: Button
 var high_quality := true
 const SETTINGS := "user://hushward_settings.cfg"
 var fullscreen_btn: Button
@@ -145,6 +146,9 @@ func _page_settings() -> Control:
 	fullscreen_btn = _button("Off", toggle_fullscreen)
 	fullscreen_btn.custom_minimum_size = Vector2(260, 46)
 	v.add_child(_row("Fullscreen", "Also F11.", fullscreen_btn))
+	difficulty_btn = _button("Normal", _cycle_difficulty)
+	difficulty_btn.custom_minimum_size = Vector2(260, 46)
+	v.add_child(_row("Difficulty", "How fast the Hush rises, surge size, how quickly ledges crack, Echo regeneration.", difficulty_btn))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 10)
 	v.add_child(gap)
@@ -270,6 +274,7 @@ func _save() -> void:
 	cf.set_value("s", "volume", volume.value)
 	cf.set_value("s", "sensitivity", sens.value)
 	cf.set_value("s", "high_quality", high_quality)
+	cf.set_value("s", "difficulty", game.difficulty)
 	cf.set_value("s", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	cf.save(SETTINGS)
 
@@ -280,6 +285,8 @@ func load_settings() -> void:
 		return
 	volume.value = cf.get_value("s", "volume", 0.8)
 	sens.value = cf.get_value("s", "sensitivity", 1.0)
+	game.difficulty = int(cf.get_value("s", "difficulty", 1))
+	_refresh_difficulty()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume.value, 0.0001)))
 	game.spirit.sensitivity = sens.value
 	if not bool(cf.get_value("s", "high_quality", true)):
@@ -319,6 +326,20 @@ func toggle() -> void:
 		tw.tween_property(panel, "modulate:a", 1.0, 0.25)
 		tw.tween_property(_card, "scale", Vector2.ONE, 0.3)
 		_resume.grab_focus.call_deferred()
+
+
+const DIFFICULTY_NAMES := ["Gentle", "Normal", "Harsh"]
+
+
+func _cycle_difficulty() -> void:
+	game.difficulty = (game.difficulty + 1) % 3
+	_refresh_difficulty()
+	_save()
+
+
+func _refresh_difficulty() -> void:
+	if difficulty_btn:
+		difficulty_btn.text = DIFFICULTY_NAMES[game.difficulty]
 
 
 func _toggle_quality() -> void:

@@ -41,6 +41,8 @@ DANGERS
   Cracked ledges: dusty, cracked spots on the route collapse into a pit under the group's weight.
   Raise the ground on one before they reach it to shore it up.
 
+Too hard or too easy? Esc > Settings > Difficulty: Gentle / Normal / Harsh.
+
 THE PILGRIMS (point at one with the mouse to see their name and role)
   Lampbearer: a bright lantern; shades won't come near it.
   Scout: faster and braver.
