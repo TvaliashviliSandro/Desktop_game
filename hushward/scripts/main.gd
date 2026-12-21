@@ -18,6 +18,7 @@ var boulders: Boulders
 var far: FarLands
 var audio: GameAudio
 var trails: Trails
+var guides: Guides
 
 var pilgrims: Array[Pilgrim] = []
 var beacons: Array[Beacon] = []
@@ -76,6 +77,10 @@ func _ready() -> void:
 	viewer.view_distance = 224
 	viewer.requires_collisions = true
 	add_child(viewer)  # moved to the camera's focus every frame (it used to stay at the origin)
+
+	guides = Guides.new()
+	guides.game = self
+	add_child(guides)
 
 	trails = Trails.new()
 	trails.game = self
@@ -205,13 +210,25 @@ func _process(delta: float) -> void:
 		print("STUCK=%s" % str(pilgrims.map(func(p): return p.stuck)))
 		for pp in pilgrims:
 			var nx := pp.agent.get_next_path_position()
-			print("    next=%s dy=%.2f wall=%s floor=%s fnorm=%s vel=%s" % [nx, nx.y - pp.global_position.y, pp.is_on_wall(), pp.is_on_floor(), pp.get_floor_normal(), pp.velocity])
+			print("    next=%s dy=%.2f wall=%s refusing=%s waiting=%s state=%s to_beacon=%s hush=%.1f vel=%s" % [nx, nx.y - pp.global_position.y, pp.is_on_wall(), pp._refusing, pp._waiting, Pilgrim.State.keys()[pp.state], pp.to_beacon, hush.level, pp.velocity])
 			print("  %s pos=%s stuck=%s pathlen=%d reach=%s final=%s" % [pp.display_name, pp.global_position, pp.stuck, pp.agent.get_current_navigation_path().size(), pp.agent.is_target_reachable(), pp.agent.get_final_position()])
 		var c := pilgrim_centroid()
 		for mi in find_children("*", "MeshInstance3D", true, false):
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-guide") and _world_ready and _frame == 60:
+		echo = 100.0
+		var b := current_beacon.global_position
+		var dir := (b - _spawn_point)
+		dir.y = 0
+		var side := dir.normalized().cross(Vector3.UP)
+		for t in [0.3, 0.6]:
+			var p := _spawn_point.lerp(b, t) + side * 12.0
+			p = Vector3(p.x, world.surface_y(p.x, p.z, get_world_3d().direct_space_state), p.z)
+			print("GUIDE placed=%s at %s" % [guides.place(p), p])
+	if _args.has("test-guide") and _world_ready and _frame % 600 == 0:
+		print("GUIDE t=%d centroid=%s lanterns=%d lit=%d" % [_frame, pilgrim_centroid(), guides.lanterns.size(), beacons_lit])
 	if _args.has("test-brush") and _world_ready:
 		var p0 := _spawn_point + Vector3(10, 0, -6)
 		if _frame == 10:
@@ -412,10 +429,8 @@ func find_flat_site(center: Vector3, radius: float, samples: int, min_y := -INF)
 	return best
 
 
-func _send_pilgrims_to(b: Beacon) -> void:
-	for p in pilgrims:
-		if p.is_alive():
-			p.set_target(b.global_position)
+func _send_pilgrims_to(_b: Beacon) -> void:
+	guides.retarget()  # via any guide lanterns the player placed, then to the beacon
 
 
 func _update_game(delta: float) -> void:
@@ -443,7 +458,7 @@ func _update_game(delta: float) -> void:
 			if p != st and p.is_alive() and not p.is_in_group("stray") and p.global_position.distance_to(st.global_position) < 7.0:
 				st.remove_from_group("stray")
 				pilgrims.append(st)
-				st.set_target(current_beacon.global_position)
+				guides.retarget()
 				hud.message("%s joins the climb." % st.display_name, 3.0)
 				break
 
@@ -616,7 +631,27 @@ func spend_echo(amount: float) -> bool:
 	return true
 
 
+## Raise/Smooth/Bridge can grow ground around a pilgrim's feet: lift anyone buried to the surface.
+## Reads the voxels directly (collision is rebuilt a moment later, so a raycast would see old ground).
+func unbury(center: Vector3, radius: float) -> void:
+	for p in pilgrims:
+		if not p.is_alive() or p.global_position.distance_to(center) > radius + 2.5:
+			continue
+		var base := p.global_position + Vector3.UP * 0.35
+		if world.tool.get_voxel_f(Vector3i(base.floor())) >= -0.1:
+			continue
+		var y := base.y
+		while y < base.y + radius * 2.0 + 4.0:
+			y += 0.25
+			if world.tool.get_voxel_f(Vector3i(Vector3(base.x, y, base.z).floor())) > 0.2:
+				p.global_position.y = y + 0.1
+				p.velocity = Vector3.ZERO
+				p._fall_start_y = 0.0
+				break
+
+
 func on_terrain_edited(center: Vector3, radius: float) -> void:
+	unbury(center, radius)
 	nav.notify_edit(center, radius)
 	boulders.on_edit(center, radius)
 	if not started:

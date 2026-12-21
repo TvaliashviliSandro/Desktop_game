@@ -166,7 +166,7 @@ func _hush(r: Rect2) -> void:
 
 
 func _tools(r: Rect2) -> void:
-	var n := 5
+	var n := 6
 	var cell := r.size.x / n
 	var s := minf(cell * 0.56, r.size.y * 0.44)
 	for i in n:

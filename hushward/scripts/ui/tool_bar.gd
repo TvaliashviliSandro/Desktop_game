@@ -11,7 +11,7 @@ const R_MIN := 1.5
 const R_MAX := 6.0
 
 var game: Node
-var _lift := [0.0, 0.0, 0.0, 0.0, 0.0]
+var _lift := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var _ring_r := 20.0
 var _t := 0.0
 var _flash := 0.0
@@ -28,7 +28,8 @@ func _ready() -> void:
 
 
 func total_width() -> float:
-	return PAD * 2 + TILE.x * 5 + GAP * 4 + 18 + BRUSH_W
+	var n := Spirit.TOOL_NAMES.size()
+	return PAD * 2 + TILE.x * n + GAP * (n - 1) + 18 + BRUSH_W
 
 
 func _process(delta: float) -> void:
@@ -40,7 +41,7 @@ func _process(delta: float) -> void:
 		_flash = 1.0
 		_last_tool = tool
 	_flash = maxf(0.0, _flash - delta * 2.5)
-	for i in 5:
+	for i in Spirit.TOOL_NAMES.size():
 		_lift[i] = lerpf(_lift[i], 1.0 if i == tool else 0.0, minf(1.0, delta * 12.0))
 	var rr: float = lerpf(9.0, 34.0, clampf((game.spirit.radius - R_MIN) / (R_MAX - R_MIN), 0.0, 1.0))
 	_ring_r = lerpf(_ring_r, rr, minf(1.0, delta * 12.0))
@@ -55,7 +56,7 @@ func _draw() -> void:
 	draw_style_box(_box, bar)
 	var tool: int = game.spirit.tool
 	var x := PAD
-	for i in 5:
+	for i in Spirit.TOOL_NAMES.size():
 		_draw_tile(i, Rect2(x, top + PAD - _lift[i] * 10.0, TILE.x, TILE.y), i == tool)
 		x += TILE.x + GAP
 	x += 8.0
@@ -127,9 +128,11 @@ func _draw_cost_pill(tool: int, cx: float, bottom: float) -> void:
 	var txt := ""
 	if tool == Spirit.Tool.BRIDGE or tool == Spirit.Tool.TUNNEL:
 		txt = "Drag end to end  ·  %.1f Echo / m" % cost
+	elif tool == Spirit.Tool.LANTERN:
+		txt = "Click to place  ·  %.0f Echo  ·  click one to remove" % cost
 	else:
 		var r: float = game.spirit.radius
-		txt = "Hold  ·  %.0f Echo / s" % (cost * (r / 2.5) * (r / 2.5))
+		txt = "Hold  ·  pay only for ground that moves"
 	var tc: Color = Spirit.TOOL_COLORS[tool]
 	var broke: bool = game.echo < 1.0
 	if broke:

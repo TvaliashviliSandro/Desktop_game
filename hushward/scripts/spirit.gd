@@ -5,11 +5,11 @@ extends Node3D
 ## Tools: 1 Carve, 2 Raise, 4 Smooth (hold left mouse: soft continuous brushes);
 ##        3 Bridge, 5 Tunnel (press at one end, release at the other). [ ] brush size.
 
-enum Tool { CARVE, RAISE, BRIDGE, SMOOTH, TUNNEL }
-const TOOL_NAMES := ["Carve", "Raise", "Bridge", "Smooth", "Tunnel"]
-## Echo per second for brushes (at radius 2.5), per metre for Bridge/Tunnel
-const TOOL_COST := [9.0, 11.0, 0.9, 3.0, 1.1]
-const TOOL_COLORS := [Color(1.0, 0.55, 0.35), Color(0.5, 1.0, 0.65), Color(0.55, 0.78, 1.0), Color(0.92, 0.92, 0.95), Color(1.0, 0.78, 0.35)]
+enum Tool { CARVE, RAISE, BRIDGE, SMOOTH, TUNNEL, LANTERN }
+const TOOL_NAMES := ["Carve", "Raise", "Bridge", "Smooth", "Tunnel", "Lantern"]
+## Echo per cubic metre actually moved (brushes), per metre (Bridge/Tunnel), per lantern
+const TOOL_COST := [0.3, 0.35, 0.9, 0.2, 1.1, 5.0]
+const TOOL_COLORS := [Color(1.0, 0.55, 0.35), Color(0.5, 1.0, 0.65), Color(0.55, 0.78, 1.0), Color(0.92, 0.92, 0.95), Color(1.0, 0.78, 0.35), Color(1.0, 0.86, 0.5)]
 
 var game: Node
 var camera: Camera3D
@@ -38,6 +38,7 @@ var cursor: Decal
 var cursor_glow: OmniLight3D
 var preview: MeshInstance3D
 var preview_mat: StandardMaterial3D
+var cost_label: Label3D
 var _hit := false
 var _hit_pos := Vector3.ZERO
 var _hit_normal := Vector3.UP
@@ -96,6 +97,17 @@ func _ready() -> void:
 	preview.visible = false
 	add_child(preview)
 
+	# live length + cost while dragging a Bridge or Tunnel
+	cost_label = Label3D.new()
+	cost_label.font_size = 56
+	cost_label.outline_size = 14
+	cost_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	cost_label.no_depth_test = true
+	cost_label.fixed_size = true
+	cost_label.pixel_size = 0.0006
+	cost_label.visible = false
+	add_child(cost_label)
+
 
 func _ring_texture() -> GradientTexture2D:
 	var g := Gradient.new()
@@ -147,6 +159,13 @@ func _unhandled_input(event: InputEvent) -> void:
 								do_tunnel(_bridge_start, _hit_pos)
 						_bridge_start = null
 						preview.visible = false
+				elif tool == Tool.LANTERN:
+					if mb.pressed and _hit:
+						var i: int = game.guides.lantern_near(_hit_pos, 2.0)
+						if i >= 0:
+							game.guides.remove(i)
+						else:
+							game.guides.place(_hit_pos)
 				elif not mb.pressed:
 					_flush_edits()
 	elif event is InputEventMouseMotion:
@@ -167,6 +186,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3: tool = Tool.BRIDGE
 			KEY_4: tool = Tool.SMOOTH
 			KEY_5: tool = Tool.TUNNEL
+			KEY_6: tool = Tool.LANTERN
 			KEY_BRACKETLEFT: radius = maxf(1.5, radius - 0.5)
 			KEY_BRACKETRIGHT: radius = minf(6.0, radius + 0.5)
 			KEY_F: following = true
@@ -217,10 +237,12 @@ func _process(delta: float) -> void:
 	arm.spring_length = _dist_s
 
 	_update_cursor(space)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit and tool != Tool.BRIDGE and tool != Tool.TUNNEL:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit and tool <= Tool.SMOOTH and tool != Tool.BRIDGE:
 		_brush(delta)
 	if (tool == Tool.BRIDGE or tool == Tool.TUNNEL) and _bridge_start != null and _hit:
 		_show_preview(_bridge_start, _hit_pos)
+	else:
+		cost_label.visible = false
 	_nav_t -= delta
 	if _edit_n > 0 and _nav_t <= 0.0:
 		_flush_edits()
@@ -251,31 +273,36 @@ func _update_cursor(space: PhysicsDirectSpaceState3D) -> void:
 	cursor_glow.global_position = _hit_pos + _hit_normal * 1.2
 
 
-## Soft, continuous sculpting while the mouse is held. Small strength each frame, falloff to the
-## edge of the brush (VoxelTool.grow_sphere), a light smoothing pass, and a lower SDF scale: no
-## blocky craters or blobs.
+## Sculpting while the mouse is held. Each frame the ground eases toward a full sphere: a dome
+## (Raise, centred a little below the surface) or a bowl (Carve, a little above), so strokes come
+## out round, never pointy, and Raise also fills the downhill side of a slope. Echo is charged
+## only for the ground that actually changed (measured before/after), never for nothing.
 func _brush(delta: float) -> void:
-	var scale_r := (radius / 2.5) * (radius / 2.5)
-	var cost: float = TOOL_COST[tool] * scale_r * delta
-	if not game.spend_echo(cost):
+	if game.echo < 0.3:
 		return
 	var vt: VoxelToolTerrain = game.world.tool
 	vt.sdf_scale = 0.5
+	var before := _solid_count(_hit_pos, radius)
 	match tool:
 		Tool.CARVE:
-			# grow_sphere: soft falloff to the brush edge (no extra smoothing: near cliffs a blur
-			# pass pulled the cliff into the hole and filled it)
 			vt.mode = VoxelTool.MODE_REMOVE
-			vt.grow_sphere(_hit_pos, radius, 3.0 * delta)
+			vt.sdf_strength = clampf(delta * 3.0, 0.0, 1.0)
+			vt.do_sphere(_hit_pos + _hit_normal * radius * 0.3, radius)
 			_throttled_sfx("rumble", -14.0)
 			if randf() < delta * 4.0:
 				Fx.burst(game, "ef_parts_hit01.efkefc", _hit_pos, 0.04 * radius)
 		Tool.RAISE:
 			vt.mode = VoxelTool.MODE_ADD
-			vt.grow_sphere(_hit_pos, radius, 3.0 * delta)
+			vt.sdf_strength = clampf(delta * 3.0, 0.0, 1.0)
+			vt.do_sphere(_hit_pos - _hit_normal * radius * 0.3, radius)
 			_throttled_sfx("grind", -14.0)
 		Tool.SMOOTH:
 			vt.smooth_sphere(_hit_pos, radius * 1.3, 2)
+	vt.sdf_strength = 1.0
+	var moved: float = absf(_solid_count(_hit_pos, radius) - before) * _cell_volume(radius)
+	if moved > 0.0:
+		game.spend_echo(minf(game.echo, moved * TOOL_COST[tool]))
+	game.unbury(_hit_pos, radius)
 	_edit_acc += _hit_pos
 	_edit_n += 1
 	# The mountain shrugs: shaping the ground under a shade throws it off.
@@ -284,6 +311,28 @@ func _brush(delta: float) -> void:
 			if not sh.dying and (sh as Node3D).global_position.distance_to(_hit_pos) < radius + 1.5:
 				game.on_shade_crushed(sh)
 				sh.dissolve()
+
+
+const SAMPLES := 7
+
+## How many sample points in the brush's box are solid rock (voxel SDF < 0).
+func _solid_count(c: Vector3, r: float) -> int:
+	var vt: VoxelToolTerrain = game.world.tool
+	var ext := r * 1.35
+	var step := ext * 2.0 / SAMPLES
+	var n := 0
+	for i in SAMPLES:
+		for j in SAMPLES:
+			for k in SAMPLES:
+				var p := c + Vector3(-ext + (i + 0.5) * step, -ext + (j + 0.5) * step, -ext + (k + 0.5) * step)
+				if vt.get_voxel_f(Vector3i(p.floor())) < 0.0:
+					n += 1
+	return n
+
+
+func _cell_volume(r: float) -> float:
+	var step := r * 1.35 * 2.0 / SAMPLES
+	return step * step * step
 
 
 ## Tell the game (navmesh, boulders) about the edits, at most ~4 times a second while sculpting.
@@ -397,3 +446,15 @@ func _show_preview(a: Vector3, b: Vector3) -> void:
 	preview.mesh = im
 	preview.global_transform = Transform3D.IDENTITY
 	preview.visible = true
+	var length := a.distance_to(b)
+	if tool == Tool.TUNNEL:
+		var flat := Vector2(b.x - a.x, b.z - a.z).length()
+		var b2 := b
+		b2.y = clampf(b.y, a.y - flat * 0.53, a.y + flat * 0.53)
+		length = a.distance_to(b2)
+	var cost: float = length * TOOL_COST[tool]
+	var ok: bool = game.echo >= cost
+	cost_label.text = "%d m  ·  %d Echo%s" % [roundi(length), ceili(cost), "" if ok else "  (not enough)"]
+	cost_label.modulate = TOOL_COLORS[tool].lightened(0.2) if ok else Color(1.0, 0.4, 0.35)
+	cost_label.global_position = b + Vector3(0, 2.2, 0)
+	cost_label.visible = true

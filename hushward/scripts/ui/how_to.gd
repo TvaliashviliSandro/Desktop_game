@@ -6,7 +6,7 @@ extends RefCounted
 const CARDS := [
 	["walk", "They walk on their own", "The lantern-bearers climb toward the next beacon by themselves. You never steer them: you shape the mountain under their feet."],
 	["hush", "The Hush is rising", "A cold fog creeps up from below. Keep the group above it: a lantern that sinks into the Hush goes quiet for good."],
-	["tools", "Shape the land", "Pick a tool with 1–5 and hold the left mouse button. Bridge and Tunnel: press at one end, release at the other."],
+	["tools", "Shape the land", "Tools 1–5 shape the ground (hold the mouse; Bridge and Tunnel: drag end to end). 6 places guide lanterns: the pilgrims walk through them in order."],
 	["echo", "Echo is your will", "Every change to the land spends Echo. It returns slowly, and each pilgrim who reaches a beacon gives some back."],
 ]
 

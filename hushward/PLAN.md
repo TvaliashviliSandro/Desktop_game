@@ -68,6 +68,24 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~10:30 UTC: second playtest feedback
+User: game works; Raise/Carve make pointy shapes (played almost only with Bridge/Tunnel); Echo drained
+with nothing happening (Raise on the lower side of a slope); no idea what Bridge/Tunnel cost while
+dragging; Raise/Smooth buried pilgrims (bouncing in the dirt); wants guide lanterns to steer the
+route; pilgrims ("wizards") didn't look good. Fixes:
+- Brushes: do_sphere with sdf_strength 3*dt toward a dome (Raise, centre 0.3 r below surface) or
+  bowl (Carve, 0.3 r above): round, never conical (grow_sphere's linear falloff made cones).
+- Pay by change: solid-voxel count on a 7^3 grid before/after each stroke; cost = changed m^3 x
+  rate (Carve 0.3, Raise 0.35, Smooth 0.2 Echo/m^3). Nothing moved = free.
+- Bridge/Tunnel: live "N m · N Echo" Label3D at the cursor while dragging (red if unaffordable).
+- main.unbury(): after any edit, pilgrims whose feet are inside matter (voxel SDF) are lifted to the
+  first open voxel above.
+- NEW tool 6 Lantern (scripts/guides.gd): 5 Echo, max 8; pilgrims walk through them in order
+  (Pilgrim.set_target(pos, beacon=false)), each goes out when the group reaches it (3.5 m),
+  click one to remove (60% refund). Route preview: amber ember dots along the navmesh path from the
+  group through the lanterns to the beacon (stops where they would get stuck). --test-guide.
+- Pilgrim lantern glow toned down (glass 2.2, light 1.6, offset in front of the hood).
+
 ### 2026-12-21 ~09:00 UTC: refinement pass after the user's first real playtest (Windows)
 User feedback: world stops loading after beacon 3, camera janky, models terrible, tools not smooth,
 terrain sharp/faceted, HUD and how-to-play have no visuals. All true. Fixes:

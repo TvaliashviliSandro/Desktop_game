@@ -17,7 +17,7 @@ const DANGER := Color(1.0, 0.38, 0.30)
 const EARTH := Color(0.30, 0.34, 0.44)
 const VOID := Color(0.015, 0.02, 0.035)
 
-const TOOL_KEYS := ["1", "2", "3", "4", "5"]
+const TOOL_KEYS := ["1", "2", "3", "4", "5", "6"]
 const TOOL_VERBS := ["Dig the ground away", "Lift the ground up", "Span a gap", "Soften slopes", "Bore through rock"]
 
 static var _fonts := {}
@@ -240,6 +240,9 @@ static func _earth(ci: CanvasItem, top: PackedVector2Array, c: Vector2, s: float
 ## The five shaping tools. c = centre, s = icon size.
 static func draw_tool_icon(ci: CanvasItem, tool: int, c: Vector2, s: float, col: Color) -> void:
 	var w := maxf(1.6, s * 0.065)
+	if tool == 5:  # Guide lantern
+		draw_lantern(ci, c + Vector2(0, -0.02) * s, s * 0.62, 1.0, col)
+		return
 	match tool:
 		0:  # Carve: a scoop taken out of the ground, arrow down into it
 			var top := _profile(c, s, func(x: float) -> float:

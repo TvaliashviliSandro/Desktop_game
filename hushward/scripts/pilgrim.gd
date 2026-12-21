@@ -198,6 +198,7 @@ func _build_visual() -> void:
 		rig.set("trim_color", Color(0.38, 0.3, 0.2))
 		rig.set("skin_color", Color(0.55, 0.45, 0.38))
 		rig.set("lantern_color", lantern_color)
+		rig.set("lantern_glow_energy", 2.2)  # a warm glass, not a white-hot blob
 		body_pivot.add_child(rig)
 		if rig.is_active():
 			for n in [cloak, head, foot_l, foot_r, staff.get_child(0), lantern_mesh]:
@@ -206,7 +207,7 @@ func _build_visual() -> void:
 			var ln: Node3D = rig.get_lantern_node()
 			if ln:
 				lantern.reparent(ln, false)
-				lantern.position = Vector3(0, 0, -0.15)
+				lantern.position = Vector3(0.1, -0.1, -0.35)  # light a little in front, off the hood
 		else:
 			rig.queue_free()
 			rig = null
@@ -225,8 +226,12 @@ func _build_visual() -> void:
 	add_child(marker)
 
 
-func set_target(pos: Vector3) -> void:
-	target = pos + target_offset
+var to_beacon := true  # false while walking to one of the player's guide lanterns
+
+
+func set_target(pos: Vector3, beacon := true) -> void:
+	to_beacon = beacon
+	target = pos + (target_offset if beacon else target_offset * 0.6)
 	agent.target_position = target
 	if state == State.WAIT or state == State.SING or state == State.STUCK:
 		state = State.WALK
@@ -422,7 +427,11 @@ func _think(delta: float) -> void:
 				return
 			# Arrival
 			var flat := Vector2(global_position.x - target.x, global_position.z - target.z)
-			if flat.length() < 3.2 and absf(global_position.y - target.y) < 3.0:
+			if not to_beacon and flat.length() < 2.0:
+				velocity.x = 0.0  # at a guide lantern: wait for the group to move on (Guides retargets)
+				velocity.z = 0.0
+				return
+			if to_beacon and flat.length() < 3.2 and absf(global_position.y - target.y) < 3.0:
 				state = State.SING
 				_set_stuck(false)
 				arrived.emit(self)
@@ -546,4 +555,4 @@ func _animate(delta: float, spd: float) -> void:
 	# Lantern flicker, dimmed by fear and by the Hush
 	_flicker_t += delta
 	var flick := 0.9 + 0.1 * sin(_flicker_t * 13.0) * sin(_flicker_t * 7.3 + 1.0)
-	lantern.light_energy = 2.2 * flick * (1.0 - quiet) * (1.0 - fear * 0.3)
+	lantern.light_energy = 1.6 * flick * (1.0 - quiet) * (1.0 - fear * 0.3)

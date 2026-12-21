@@ -11,6 +11,10 @@ Mouse
   Left mouse ........ use the tool (Bridge/Tunnel: press at one end, release at the other)
 Keys
   1 Carve  2 Raise  3 Bridge  4 Smooth  5 Tunnel (drag from start to end: a walkable passage)
+  6 Lantern ......... click to place a guide lantern (5 Echo); the pilgrims walk through the
+                      lanterns in order, then on to the beacon. Click a lantern again to remove it.
+  The glowing dots on the ground show the route they are about to take.
+  Carve/Raise/Smooth cost Echo only for ground that actually moves. Bridge/Tunnel show their cost while you drag.
   [ and ] ........... tool size
   W A S D ........... move the camera      Q / E rotate
   F ................. follow the pilgrims
