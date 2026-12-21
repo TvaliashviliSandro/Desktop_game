@@ -522,7 +522,8 @@ func show_game_over(victory := false) -> void:
 func set_halted(h: bool) -> void:
 	if halt_btn == null:
 		return
-	halt_btn.text = ("▶  Go   (Space)" if h else "■  Stop   (Space)")
+	var key := "" if UiRoot.is_touch() else "   (Space)"
+	halt_btn.text = ("▶  Go" if h else "■  Stop") + key
 	var c := Color(0.45, 0.95, 0.6) if h else Color(1.0, 0.72, 0.45)
 	for st in ["normal", "hover", "pressed"]:
 		var sb := StyleBoxFlat.new()

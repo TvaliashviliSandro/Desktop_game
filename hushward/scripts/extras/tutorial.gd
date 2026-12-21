@@ -25,6 +25,20 @@ const STEPS := [
 	["Guide them", "Press 6 and click the ground to place a guide lantern. They walk through lanterns in order."],
 ]
 
+## The same lessons in finger words (phones, tablets, --mobile).
+const TOUCH_STEPS := [
+	["Look around", "Put two fingers on the screen and twist to turn the view. Pinch to zoom, drag with two fingers to move."],
+	["See where they can walk", "Tap \"Walkable ground\" on the left. Green ground is walkable; orange lines are where it ends."],
+	["Stop them", "Tap Stop (bottom right). The pilgrims wait while you plan their road."],
+	["Open a way", "Pick Tunnel, Bridge or Stairs in the tool bar and drag one finger from one end to the other, toward the beacon."],
+	["Send them on", "Tap Go. The glowing dots show the route they will take."],
+	["Guide them", "Pick Lantern and tap the ground to place a guide lantern. They walk through lanterns in order."],
+]
+
+
+func _steps() -> Array:
+	return TOUCH_STEPS if UiRoot.is_touch() else STEPS
+
 
 func setup() -> void:
 	var cf := ConfigFile.new()
@@ -55,7 +69,12 @@ func setup() -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(330, 0)
 	v.add_child(body)
-	v.add_child(_label("K  skip the lesson", 11, Color(0.6, 0.64, 0.72)))
+	v.add_child(_label("Tap this card to skip the lesson" if UiRoot.is_touch() else "K  skip the lesson", 11, Color(0.6, 0.64, 0.72)))
+	if UiRoot.is_touch():
+		panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		panel.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and not _done:
+				_finish("Lesson skipped."))
 	panel.visible = false
 
 
@@ -70,12 +89,12 @@ func _label(t: String, size: int, c: Color) -> Label:
 
 func _show(i: int) -> void:
 	_step = i
-	if i >= STEPS.size():
+	if i >= _steps().size():
 		_finish("Lesson complete. The mountain is yours.")
 		return
-	progress.text = "LESSON  %d / %d" % [i + 1, STEPS.size()]
-	title.text = STEPS[i][0]
-	body.text = STEPS[i][1]
+	progress.text = "LESSON  %d / %d" % [i + 1, _steps().size()]
+	title.text = _steps()[i][0]
+	body.text = _steps()[i][1]
 	panel.visible = true
 	panel.modulate.a = 0.0
 	create_tween().tween_property(panel, "modulate:a", 1.0, 0.5)
@@ -140,5 +159,5 @@ func _process(delta: float) -> void:
 		5:
 			if game.guides.lanterns.size() > 0 or (test and _t > 13.0):
 				_show(6)
-	if game.beacons_lit >= 1 and _step >= 0 and _step < STEPS.size():
+	if game.beacons_lit >= 1 and _step >= 0 and _step < _steps().size():
 		_finish("First beacon lit. You know the way now.")

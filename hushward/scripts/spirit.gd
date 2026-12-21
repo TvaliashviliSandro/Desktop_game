@@ -42,6 +42,11 @@ var preview_mat: StandardMaterial3D
 var cost_label: Label3D
 var _undo: Array[Dictionary] = []  # last edits: {tiles: [[origin, buf]], cost, center, r}
 var _flat_y := 0.0  # Flatten: the height where the stroke began
+## Touch (extras/touch_controls.gd): while two or more fingers are down the camera moves and nothing is edited.
+var touch_block := false
+## On touch screens a brush waits this long after the finger lands, so a camera gesture never digs a hole.
+var touch_hold := 0.15 if DisplayServer.is_touchscreen_available() else 0.0
+var _press_age := 0.0
 var _stroke: Dictionary = {}  # brush stroke being recorded (mouse held)
 const TILE := 8
 var _hit := false
@@ -152,6 +157,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if mb.pressed:
 					distance = minf(150.0, distance * 1.12)
 			MOUSE_BUTTON_LEFT:
+				if touch_block:
+					return  # a two-finger camera gesture is in progress
 				if mb.pressed and _click_pilgrim(mb.position):
 					get_viewport().set_input_as_handled()
 					return
@@ -271,7 +278,8 @@ func _process(delta: float) -> void:
 	arm.spring_length = _dist_s
 
 	_update_cursor(space)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit and ((tool <= Tool.SMOOTH and tool != Tool.BRIDGE) or tool == Tool.FLATTEN):
+	_press_age = _press_age + delta if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0.0
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not touch_block and not _stroke.is_empty() and _press_age >= touch_hold and _hit and ((tool <= Tool.SMOOTH and tool != Tool.BRIDGE) or tool == Tool.FLATTEN):
 		_brush(delta)
 	if (tool == Tool.BRIDGE or tool == Tool.TUNNEL or tool == Tool.STAIRS) and _bridge_start != null and _hit:
 		_show_preview(_bridge_start, _hit_pos)
@@ -509,6 +517,21 @@ func _snapshot(a: Vector3, b: Vector3, cost: float) -> void:
 	_undo.append({"tiles": rec.tiles, "cost": cost, "center": rec.center, "r": rec.r})
 	if _undo.size() > 8:
 		_undo.pop_front()
+
+
+## Drop the edit in progress (a second finger landed): put the ground back and return its Echo.
+func cancel_stroke() -> void:
+	_flush_edits()
+	if not _stroke.is_empty() and not _stroke.tiles.is_empty():
+		_undo.append({"tiles": _stroke.tiles, "cost": _stroke.cost, "center": _stroke.center, "r": _stroke.r})
+		var u: Dictionary = _undo.pop_back()
+		for t in u.tiles:
+			game.world.tool.paste(t[0], t[1], 1 << WorldTerrain.CHANNEL_SDF)
+		game.echo = minf(game.echo_max, game.echo + float(u.cost))
+		game.on_terrain_edited(u.center, u.r)
+	_stroke = {}
+	_bridge_start = null
+	preview.visible = false
 
 
 func undo_last() -> void:

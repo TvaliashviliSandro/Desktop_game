@@ -103,7 +103,7 @@ func _head(t: String) -> Label:
 func _btn(text: String, key: String) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.text = text if key == "" else "%s   %s" % [text, key]
+	b.text = text if key == "" or UiRoot.is_touch() else "%s   %s" % [text, key]
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(W, 44)
 	UiKit.button_styles(b, UiKit.COLD, false, 16)

@@ -82,3 +82,8 @@ NEW: Save & continue
   Pressing Enter starts a fresh journey; the old save is replaced when that journey lights its first beacon.
   When every lantern goes quiet, the save is gone.
   Tavern songs (tools/make_music.py --set tavern): "The Slow Jig of Mistfall Pass", "Candlelight Waltz at the Waystation", "The Lamplighter's Ballad", "Smoke over the Old Shrine", "The Wheel-Fiddler of Greyhollow", "Lanterns in Two Voices", "Lament for a Fallen Lantern", "Hearthfire at the Last Inn" and "Round of the Seven Lanterns" now shuffle with songs 05-08; "Pale Steps" has left the shuffle. Full songs as MP3 are in media/music/.
+
+NEW: Phone / tablet controls (the mobile version is being built)
+  One finger: hold to Carve / Raise / Smooth / Flatten, drag for Bridge / Tunnel / Stairs, tap for a Lantern or to
+  follow a wizard. Two fingers: drag to move the camera, pinch to zoom, twist to turn. Three fingers up/down: tilt.
+  A second finger cancels the edit the first one started (Echo returned). On a computer, --mobile previews this mode.
