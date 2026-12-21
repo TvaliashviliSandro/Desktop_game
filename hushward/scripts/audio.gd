@@ -129,16 +129,19 @@ func _process(delta: float) -> void:
 
 ## The soundtrack: a shuffled playlist on its own "Music" bus with ~5.5 s crossfades. Runs while the
 ## game is paused (the menu keeps its music) and always on real time, never on game time.
-## Normal play shuffles the calm songs (Pale Steps and the four fantasy pieces) with no track twice in
-## a row; "Dawn at the Crown" plays only when the Crown is lit. The two upbeat arcade songs (01, 03)
-## are kept on disk but are not in the shuffle.
+## Normal play shuffles the calm fantasy and tavern songs (05-17) with no track twice in a row;
+## "Dawn at the Crown" plays only when the Crown is lit. Songs 01-03 are kept on disk but are not in
+## the shuffle.
 class MusicDeck:
 	extends Node
 
 	const MUSIC_DIR := "res://assets/music/"
 	const TRACKS := ["01_lanterns_up_the_ridge", "02_pale_steps", "03_shades_in_the_snow", "04_dawn_at_the_crown",
-		"05_the_lantern_road", "06_hollow_of_the_old_spells", "07_procession_to_the_peaks", "08_embers_under_snow"]
-	const PLAYLIST := [1, 4, 5, 6, 7]  # indices into TRACKS that the regular shuffle plays
+		"05_the_lantern_road", "06_hollow_of_the_old_spells", "07_procession_to_the_peaks", "08_embers_under_snow",
+		"09_the_slow_jig_of_mistfall_pass", "10_candlelight_waltz_at_the_waystation", "11_the_lamplighters_ballad",
+		"12_smoke_over_the_old_shrine", "13_the_wheel_fiddler_of_greyhollow", "14_lanterns_in_two_voices",
+		"15_lament_for_a_fallen_lantern", "16_hearthfire_at_the_last_inn", "17_round_of_the_seven_lanterns"]
+	const PLAYLIST := [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]  # indices into TRACKS for the regular shuffle
 	const VICTORY_TRACK := 3
 	const CROSSFADE := 5.5
 	const BASE_DB := -6.0

@@ -81,3 +81,4 @@ NEW: Save & continue
   mountain). On the title screen click "Continue" (or press L) to carry on from the last lit beacon.
   Pressing Enter starts a fresh journey; the old save is replaced when that journey lights its first beacon.
   When every lantern goes quiet, the save is gone.
+  Tavern songs (tools/make_music.py --set tavern): "The Slow Jig of Mistfall Pass", "Candlelight Waltz at the Waystation", "The Lamplighter's Ballad", "Smoke over the Old Shrine", "The Wheel-Fiddler of Greyhollow", "Lanterns in Two Voices", "Lament for a Fallen Lantern", "Hearthfire at the Last Inn" and "Round of the Seven Lanterns" now shuffle with songs 05-08; "Pale Steps" has left the shuffle. Full songs as MP3 are in media/music/.
