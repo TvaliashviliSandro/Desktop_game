@@ -80,7 +80,10 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
 - Rebalanced: Echo regen 0.9/s, bridge 0.9 Echo/m, Hush starts at 0.045 m/s.
 - Bot is crude (straight 24 m bridges only). NEXT: smarter bot (stairs via Raise, tunnels via Carve,
   pick the cheapest), multi-seed stats (`for s in 1 2 3 4; do tools/sim.sh 50000 --autostart --bot --seed=$s`),
-  then tune. Seed 1 stalled with 6 alive / 0 lit: investigate why bridges there don't connect.
+  then tune. Multi-seed results after rebalance (50000 frames): seed1 6 alive/0 lit (stalled, 14 bridges),
+  seed2 sim TIMED OUT at 900 s (investigate: very slow world or hang), seed3 0 lit after 178 actions
+  (Echo drained by useless bridges), seed4 2 lit. Early game is uneven across worlds: consider placing the
+  first beacon so it is reachable or needs one small fix, and make the bot verify a bridge helped.
 
 ### 2026-12-21 00:25 UTC
 - Material Maker: ran its CLI exporter (`--export-material`, needs `--import` of the MM project once) on
