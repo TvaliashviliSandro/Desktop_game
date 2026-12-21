@@ -3,7 +3,7 @@
 **You are the mountain.** Small lantern-bearing pilgrims climb an endless mountain range toward stone beacons while *the Hush*, a silent, light-eating fog, rises from the valleys. You can't move them. You can only reshape the world: carve, raise, bridge, tunnel, loosen boulders, and throw off the shades that crawl up out of the Hush.
 
 - **Play it (Windows):** [Hushward-windows.zip](https://github.com/TvaliashviliSandro/Desktop_game/blob/windows-build/Hushward-windows.zip). Click *Download*, unzip, double-click `Hushward.exe`. Controls are in `HOW_TO_PLAY.txt` and in the in-game pause menu (Esc).
-- **Gameplay clip:** [`hushward/media/hushward_clip_v01.mp4`](hushward/media/hushward_clip_v01.mp4)
+- **Gameplay clips:** [`hushward_clip_v02.mp4`](hushward/media/hushward_clip_v02.mp4) (26 s, newest) and [`hushward_clip_v01.mp4`](hushward/media/hushward_clip_v01.mp4) (13 s)
 - **Source:** the [`hushward/`](hushward/) folder (Godot 4.7.2 project). Build log and design: [`hushward/PLAN.md`](hushward/PLAN.md).
 
 The build is an early prototype, cross-compiled from Linux and not yet tested on a real Windows PC. It needs a GPU with Vulkan support.
