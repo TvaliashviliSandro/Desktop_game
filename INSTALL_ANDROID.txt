@@ -1,0 +1,10 @@
+Hushward for Android (debug build, arm64 phones)
+
+1. Download Hushward.apk on the phone (or copy it over USB).
+2. Open it. Android asks to allow installing apps from this source (your browser or file manager): allow it.
+3. Tap Install. If Play Protect warns about an unknown developer, choose "Install anyway"
+   (the build is signed with a debug key, not a Play Store key).
+4. To update, install the new APK over the old one. If Android says the package conflicts,
+   uninstall Hushward first.
+
+Needs a 64-bit (arm64) phone with Vulkan, Android 7.0 or newer.
