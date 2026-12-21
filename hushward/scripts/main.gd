@@ -28,6 +28,7 @@ const STORY := [
 var victory := false
 var _region := -1
 var _avalanche_cd := 0.0
+var hovered_pilgrim: Node = null
 
 const BEACON_SPACING := 85.0
 
@@ -273,6 +274,8 @@ func _process(delta: float) -> void:
 			var m3 := mi as MeshInstance3D
 			if m3.is_visible_in_tree() and m3.global_position.distance_to(c) < 8.0 and not (m3.get_parent() is Pilgrim or m3.get_parent().get_parent() is Pilgrim or (m3.get_parent().get_parent() and m3.get_parent().get_parent().get_parent() is Pilgrim)):
 				print("NEAR-MESH %s parent=%s mesh=%s scale=%s" % [m3.get_path(), m3.get_parent().name, m3.mesh.get_class() if m3.mesh else "null", m3.global_transform.basis.get_scale()])
+	if _args.has("test-region") and _world_ready and _frame == 20:
+		_update_region(3)
 	if _args.has("test-avalanche") and _world_ready and _frame == 30:
 		_region = 2
 		_avalanche_cd = 0.0
@@ -525,6 +528,14 @@ func _update_game(delta: float) -> void:
 
 	_check_tips()
 	_avalanche_cd -= delta
+	hovered_pilgrim = null
+	if spirit._hit:
+		var bd := 3.0
+		for p in pilgrims:
+			var d: float = p.global_position.distance_to(spirit._hit_pos)
+			if p.is_alive() and d < bd:
+				bd = d
+				hovered_pilgrim = p
 	group_back = 0.0
 	if current_beacon:
 		for p in pilgrims:

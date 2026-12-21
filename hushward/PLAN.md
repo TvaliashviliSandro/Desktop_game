@@ -79,6 +79,9 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 - Avalanches (region >= 1): editing has a 12-28% chance (25 s cooldown) to drop 3-5 rolling
   boulders ~10 m uphill (Boulders.avalanche). --test-avalanche.
 - Bot regression seeds 1/3: lit 2/2, exit 0.
+- 13:02 check-in: region card verified (shots/v24_region.png). Name/role labels now show only for
+  the pilgrim under the cursor (main.hovered_pilgrim) - they cluttered when the group bunched up.
+  Waiting for the user to choose the next expansion (more dangers vs more tools/powers).
 
 ### 2026-12-21 ~10:30 UTC: second playtest feedback
 User: game works; Raise/Carve make pointy shapes (played almost only with Bridge/Tunnel); Echo drained

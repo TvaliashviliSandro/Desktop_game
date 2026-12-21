@@ -618,5 +618,6 @@ func _animate(delta: float, spd: float) -> void:
 	var flick := 0.9 + 0.1 * sin(_flicker_t * 13.0) * sin(_flicker_t * 7.3 + 1.0)
 	lantern.light_energy = (1.6 if role != Role.LAMPBEARER else 2.4) * flick * (1.0 - quiet) * (1.0 - fear * 0.3)
 	if name_label and game.spirit:
-		var d: float = game.spirit.camera.global_position.distance_to(global_position)
-		name_label.modulate.a = clampf((26.0 - d) / 10.0, 0.0, 0.85) * (0.0 if marker.visible else 1.0)
+		# name + role only for the pilgrim under the cursor: no clutter when they bunch up
+		var want := 0.9 if game.hovered_pilgrim == self else 0.0
+		name_label.modulate.a = move_toward(name_label.modulate.a, want, delta * 4.0)

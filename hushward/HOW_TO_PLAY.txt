@@ -33,7 +33,7 @@ THE JOURNEY
   Crown. Light the ninth, The Crown, to complete the pilgrimage; then keep climbing if you like.
   High up the snow is loose: shaping the mountain can start a small avalanche.
 
-THE PILGRIMS (hover the camera close to read their names)
+THE PILGRIMS (point at one with the mouse to see their name and role)
   Lampbearer: a bright lantern; shades won't come near it.
   Scout: faster and braver.
   Elder: slower, but reaching a beacon gives extra Echo.
