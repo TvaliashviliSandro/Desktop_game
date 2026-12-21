@@ -50,6 +50,7 @@ var _rest_t := 0.0
 var _fall_start_y := 0.0
 var _safety_t := 0.0
 var _refusing := false
+var _waiting := false
 var _air_t := 0.0
 var _last_safe := Vector3.ZERO
 
@@ -240,7 +241,7 @@ func _physics_process(delta: float) -> void:
 
 	var desired := Vector3.ZERO
 	var has_nav: bool = game.nav.bake_count > 0 and agent.get_current_navigation_path().size() > 0
-	if (state == State.WALK or state == State.FLEE) and has_nav and not _refusing:
+	if (state == State.WALK or state == State.FLEE) and has_nav and not _refusing and not _waiting:
 		if not agent.is_navigation_finished():
 			var next := agent.get_next_path_position()
 			var to := next - global_position
@@ -330,6 +331,10 @@ func _path_unsafe() -> bool:
 	return false
 
 
+func flat_distance_to_target() -> float:
+	return Vector2(global_position.x - target.x, global_position.z - target.z).length()
+
+
 ## Soft crowd separation: step aside from pilgrims that are too close.
 func _separation() -> Vector3:
 	var push := Vector3.ZERO
@@ -362,6 +367,8 @@ func _update_needs(delta: float) -> void:
 	if game.lanterns_near(global_position, 9.0, self) == 0:
 		target_fear += 0.35
 	target_fear *= (1.3 - courage)
+	# Singing together gives courage.
+	target_fear *= 1.0 - minf(0.5, 0.12 * game.lanterns_near(global_position, 8.0, self))
 	fear = lerpf(fear, clampf(target_fear, 0.0, 1.0), clampf(delta * 1.5, 0, 1))
 
 	# The Hush quiets those it touches.
@@ -382,6 +389,15 @@ func _think(delta: float) -> void:
 				state = State.FLEE
 			elif state == State.FLEE and fear < 0.3:
 				state = State.WALK
+			# Nobody is left behind: the ones far ahead stop and wait (and look back).
+			if state == State.WALK and not _waiting and fear < 0.5 and game.group_back - flat_distance_to_target() > 24.0:
+				_waiting = true
+			elif _waiting and (game.group_back - flat_distance_to_target() < 12.0 or fear > 0.5):
+				_waiting = false
+			if _waiting:
+				velocity.x = 0.0
+				velocity.z = 0.0
+				return
 			if state == State.WALK and stamina < 8.0 and fear < 0.3:
 				state = State.REST
 				_rest_t = 0.0

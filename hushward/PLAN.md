@@ -84,6 +84,12 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
   Rule: every WorkerThreadPool.add_task must be collected with wait_for_task_completion (NavBaker does
   it in _finish_bake). Short run, 12000-frame bot run and restart all exit 0 now.
 - README.md (repo root, hushward branch): pitch, download, controls, repo-by-repo table.
+
+### 2026-12-21 05:40 UTC check-in
+- Behaviour: the group waits for stragglers (pilgrims >24 m ahead of the furthest walking one stop
+  until the gap is <12 m; stuck pilgrims don't count). Singing together lowers fear (up to 50%).
+- Ramp: shade interval shrinks 15% per beacon (floor 40%), max shades = 2 + beacons lit (cap 5).
+- Bot 4 seeds: lit 3/1/1/1, 6-8 alive, all runs exit 0.
 - NEXT: richer pilgrim behaviours (leader/follower, carrying the weak, singing to keep fear down),
   difficulty ramp across beacons, a 30-60 s trailer clip (movie mode) for the repo README.
 

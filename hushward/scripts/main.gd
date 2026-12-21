@@ -40,6 +40,7 @@ var _stray_t := 30.0
 var _shade_t := 45.0
 var shades_crushed := 0
 var max_climb := 0.0
+var group_back := 0.0  # distance to the beacon of the furthest-behind walking pilgrim
 var best := {}
 var _sing_t := -1.0
 var _next_index := 0
@@ -382,6 +383,11 @@ func _update_game(delta: float) -> void:
 		pts.append(current_beacon.global_position)
 	nav.cover(pts)
 
+	group_back = 0.0
+	if current_beacon:
+		for p in pilgrims:
+			if p.is_alive() and not p.stuck and not p.is_in_group("stray"):
+				group_back = maxf(group_back, p.flat_distance_to_target())
 	echo = minf(echo_max, echo + delta * 0.9)  # the mountain slowly gathers its will
 
 	# Strays: lone pilgrims waiting on the mountainside join when the group passes.
@@ -399,7 +405,8 @@ func _update_game(delta: float) -> void:
 	if beacons_lit > 0 and not _args.has("noshades"):
 		_shade_t -= delta
 		if _shade_t <= 0.0:
-			_shade_t = rng.randf_range(30.0, 40.0)
+			# the climb gets harder: shades come sooner with every beacon lit
+			_shade_t = rng.randf_range(30.0, 40.0) * maxf(0.4, 1.0 - 0.15 * (beacons_lit - 1))
 			_spawn_shade()
 
 	# After a beacon is lit and the singing is done, move on.
@@ -423,7 +430,7 @@ func _update_game(delta: float) -> void:
 
 
 func _spawn_shade() -> void:
-	if get_tree().get_nodes_in_group("shade").size() >= 3:
+	if get_tree().get_nodes_in_group("shade").size() >= mini(2 + beacons_lit, 5):
 		return
 	var c := pilgrim_centroid()
 	var map := get_world_3d().navigation_map
