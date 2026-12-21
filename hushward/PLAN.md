@@ -68,6 +68,14 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~22:00 UTC: PHONE VERSION IS TOP PRIORITY (user, tonight)
+- Released: 9 tavern-mystic songs (09-17), rotation 05-17, full MP3s in media/music/.
+- Phone part 1 committed: extras/touch_controls.gd, extras/phone_mode.gd (--mobile), touch tutorial, no key hints.
+- Android APK build (M-4) is being done by a subagent: SDK in /home/user/deps/android-sdk, templates from
+  /home/user/deps/godot, preset in export_presets.cfg, tools/release_android.sh -> branch android-build.
+- Hourly check-ins: continue MOBILE.md in order (M-3 dock collapse/phone layout, M-4 APK, M-5 Play bundle) before
+  anything else.
+
 ### 2026-12-21 ~21:10 UTC: MOBILE direction
 - User may publish on mobile only. MOBILE.md has the plan and an ordered checklist M-1..M-6. After the music batch,
   hourly check-ins work through MOBILE.md (before the Tier 2 backlog). Android SDK needs dl.google.com (requested).
