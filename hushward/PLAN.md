@@ -79,9 +79,12 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
   bootstrap.sh applies the patch.
 - End screen: metres climbed, beacons lit, pilgrims lost; best run saved to user://hushward_best.cfg.
 - Fixed: worker-thread bake result arriving after a restart (weakref guard).
-- OPEN BUG (pre-existing): every run aborts (SIGABRT, exit 134) *while quitting*, after the game is done.
-  Happens without Terrain3D too (--nofar). Suspects: Effekseer (leaked RIDs at exit) or ozz_godot.
-  Bisect by moving each addons/*/ *.gdextension aside. On Windows this may show a crash on quit.
+- OPEN BUG: the game segfaults *while quitting* (exit 134) once a navmesh has been baked.
+  Ruled out: all 3 extensions (via .godot/extension_list.cfg), audio, shades, far lands, bot edits,
+  effekseer. Fixed one cause (quitting mid-bake: NavBaker._exit_tree waits). Restart (reload scene)
+  is fine (--test-restart). Rebuilding the editor with debug_symbols=yes (log deps/build_sym.log)
+  to get a named backtrace: `gdb -batch -ex run -ex bt --args <godot> --headless --fixed-fps 60
+  --path . -- --shot=/dev/null --frames=1500 --nofar --noshades --noaudio`.
 - NEXT: richer pilgrim behaviours (leader/follower, carrying the weak, singing to keep fear down),
   difficulty ramp across beacons, a 30-60 s trailer clip (movie mode) for the repo README.
 

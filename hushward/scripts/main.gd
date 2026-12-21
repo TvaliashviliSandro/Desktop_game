@@ -82,7 +82,8 @@ func _ready() -> void:
 
 	audio = GameAudio.new()
 	audio.game = self
-	add_child(audio)
+	if not _args.has("noaudio"):
+		add_child(audio)
 
 	var pm := PauseMenu.new()
 	pm.game = self
@@ -214,6 +215,11 @@ func _process(delta: float) -> void:
 		current_beacon.light()
 		spirit.following = false
 		spirit.focus = current_beacon.global_position
+	if _args.has("test-restart") and _world_ready and _frame == 600 and not OS.has_environment("HW_RESTARTED"):
+		OS.set_environment("HW_RESTARTED", "1")
+		print("TEST restarting scene")
+		get_tree().reload_current_scene()
+		return
 	if _args.has("test-gameover") and _world_ready and _frame == 20:
 		beacons_lit = 2
 		max_climb = 41.0

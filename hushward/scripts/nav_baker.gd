@@ -18,6 +18,24 @@ var _debounce := -1.0
 var _box := AABB()
 var _extra_geometry: Array[Callable] = []  # callables(source_geometry) for boulders etc.
 var bake_count := 0
+var _task_id := -1
+var _baking_nm: NavigationMesh
+
+
+## Quitting or restarting mid-bake used to crash: wait for the worker and for Recast to finish.
+func _exit_tree() -> void:
+	if _task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task_id)
+		_task_id = -1
+	if _baking_nm != null:
+		var waited := 0
+		while NavigationServer3D.is_baking_navigation_mesh(_baking_nm) and waited < 3000:
+			OS.delay_msec(5)
+			waited += 5
+	# Release the navmesh before shutdown (a baked region left in place crashed Godot on quit).
+	if region:
+		region.enabled = false
+		region.navigation_mesh = null
 var main_thread_ms := 0.0
 var _wait_t := 0.0
 var last_bake_ms := 0
@@ -114,7 +132,7 @@ func _bake() -> void:
 	_busy = true
 	var me: WeakRef = weakref(self)  # the scene may be freed (restart/quit) while the worker runs
 	var mesher_ref: VoxelMesherTransvoxel = world.mesher
-	WorkerThreadPool.add_task(func() -> void:
+	_task_id = WorkerThreadPool.add_task(func() -> void:
 		var faces: PackedVector3Array = mesher_ref.build_mesh_faces(buf)
 		(func() -> void:
 			var nb: Object = me.get_ref()
@@ -132,10 +150,14 @@ func _finish_bake(faces: PackedVector3Array, origin: Vector3i, size: Vector3i, t
 		c.call(source)
 	var nm := _make_navmesh()
 	nm.filter_baking_aabb = AABB(Vector3(origin), Vector3(size))
+	_baking_nm = nm
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, source, _on_baked.bind(nm, t0))
 
 
 func _on_baked(nm: NavigationMesh, t0: int) -> void:
+	_task_id = -1
+	if nm == _baking_nm:
+		_baking_nm = null
 	region.navigation_mesh = nm
 	_busy = false
 	if OS.get_cmdline_user_args().has("--trace"):
