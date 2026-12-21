@@ -20,11 +20,35 @@ var _box: StyleBoxFlat
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP  # tiles and the brush are tappable (phones have no 1-8 keys)
 	var w := total_width()
 	custom_minimum_size = Vector2(w, TILE.y + PAD * 2 + 36)
 	size = custom_minimum_size
 	_box = UiKit.panel_box(24)
+
+
+## Only the bar itself takes clicks; the hint pill above it lets them through to the world.
+func _has_point(p: Vector2) -> bool:
+	return Rect2(0, 36.0, total_width(), TILE.y + PAD * 2).has_point(p)
+
+
+## Tap a tile to pick that tool; tap the left/right half of the brush ring for a smaller/larger brush.
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton) or not event.pressed or (event as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
+		return
+	if game == null or game.spirit == null:
+		return
+	var p: Vector2 = (event as InputEventMouseButton).position
+	var n := Spirit.TOOL_NAMES.size()
+	var i := int((p.x - PAD) / (TILE.x + GAP))
+	if p.x >= PAD and i < n and p.x - PAD - i * (TILE.x + GAP) <= TILE.x:
+		game.spirit.tool = i
+	else:
+		var bx := PAD + n * (TILE.x + GAP) + 18.0
+		if p.x >= bx:
+			var left := p.x < bx + BRUSH_W * 0.5
+			game.spirit.radius = clampf(game.spirit.radius + (-0.5 if left else 0.5), R_MIN, R_MAX)
+	accept_event()
 
 
 func total_width() -> float:
@@ -90,7 +114,8 @@ func _draw_tile(i: int, r: Rect2, sel: bool) -> void:
 	if out_of_echo:
 		ic = Color(ic, ic.a * 0.45)
 	UiKit.draw_tool_icon(self, i, r.position + Vector2(r.size.x * 0.5, 47), 54.0, ic)
-	UiKit.draw_keycap(self, Rect2(r.position + Vector2(8, 8), Vector2(22, 22)), UiKit.TOOL_KEYS[i], UiKit.TEXT if not sel else Color.WHITE, tc if sel else Color(0, 0, 0, 0), 13)
+	if not UiRoot.is_touch():
+		UiKit.draw_keycap(self, Rect2(r.position + Vector2(8, 8), Vector2(22, 22)), UiKit.TOOL_KEYS[i], UiKit.TEXT if not sel else Color.WHITE, tc if sel else Color(0, 0, 0, 0), 13)
 	var name: String = Spirit.TOOL_NAMES[i].to_upper()
 	var f := UiKit.font(2 if sel else 1, 2)
 	var fs := 13
@@ -119,8 +144,9 @@ func _draw_brush(r: Rect2, tool: int) -> void:
 		draw_circle(c, 2.5, Color(tc, 0.9), true, -1.0, true)
 	# keycaps [ ] and the size
 	var ky := r.end.y - 22.0
-	UiKit.draw_keycap(self, Rect2(r.position.x + 6, ky, 20, 20), "[", UiKit.TEXT, Color(0, 0, 0, 0), 12)
-	UiKit.draw_keycap(self, Rect2(r.end.x - 26, ky, 20, 20), "]", UiKit.TEXT, Color(0, 0, 0, 0), 12)
+	var touch := UiRoot.is_touch()
+	UiKit.draw_keycap(self, Rect2(r.position.x + 6, ky, 20, 20), "−" if touch else "[", UiKit.TEXT, Color(0, 0, 0, 0), 12)
+	UiKit.draw_keycap(self, Rect2(r.end.x - 26, ky, 20, 20), "+" if touch else "]", UiKit.TEXT, Color(0, 0, 0, 0), 12)
 	var txt := "—" if fixed else "%.1f m" % game.spirit.radius
 	var f2 := UiKit.font(2)
 	var tw := f2.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
@@ -138,7 +164,7 @@ func _draw_cost_pill(tool: int, cx: float, bottom: float) -> void:
 	elif tool == Spirit.Tool.BRIDGE or tool == Spirit.Tool.TUNNEL:
 		txt = "Drag end to end  ·  %.1f Echo / m" % cost
 	elif tool == Spirit.Tool.LANTERN:
-		txt = "Click to place  ·  %.0f Echo  ·  click one to remove" % cost
+		txt = ("Tap to place  ·  %.0f Echo  ·  tap one to remove" if UiRoot.is_touch() else "Click to place  ·  %.0f Echo  ·  click one to remove") % cost
 	else:
 		var r: float = game.spirit.radius
 		txt = "Hold  ·  pay only for ground that moves"

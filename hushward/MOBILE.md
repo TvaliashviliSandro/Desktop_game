@@ -69,7 +69,7 @@ Landscape only. Everything the mouse does gets a finger version:
 - [x] M-1 (DONE 12-21, extras/phone_mode.gd; real-phone fps still to measure) `--mobile` preset on desktop: Mobile renderer, low effects, view distance 128, 30 fps cap. Measure fps
       with the bot.
 - [x] M-2 (DONE 12-21, extras/touch_controls.gd + spirit.gd touch_block/touch_hold; tested with simulated touches) Touch input: emulate touch from mouse in tests; gestures for tools and camera; edit hold delay.
-- [~] M-3 (started: UI 1.3x on phones, key hints hidden, tutorial in finger words; dock collapse to do) Phone UI pass: larger tool bar and dock, collapsible dock, touch wording in the tutorial and How to play.
+- [x] M-3 (DONE 12-21: UI 1.3x, tappable tool bar + brush -/+, foldable dock, no key hints, finger wording in tips/tutorial) Phone UI pass: larger tool bar and dock, collapsible dock, touch wording in the tutorial and How to play.
 - [ ] M-4 Android export template with godot_voxel (needs dl.google.com for the Android SDK/NDK), plus Effekseer
       and Terrain3D for arm64. Debug APK the user can install on their own phone.
 - [ ] M-5 Play Store bundle (.aab), icons, splash, privacy policy page.

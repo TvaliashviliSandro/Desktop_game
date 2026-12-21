@@ -148,6 +148,8 @@ func _build_caption() -> void:
 
 
 func message(text: String, dur: float) -> void:
+	if UiRoot.is_touch():
+		text = touch_words(text)
 	msg.text = text
 	_msg_dur = maxf(dur, 1.2)
 	_msg_t = _msg_dur
@@ -249,10 +251,27 @@ func _show_tip(key: String, text: String) -> void:
 
 
 ## A one-time tip for a situation the player meets for the first time.
+## Keyboard/mouse wording -> finger wording for phones: "Press 5 (Tunnel)" -> "Pick Tunnel", "click" -> "tap".
+static func touch_words(t: String) -> String:
+	var re := RegEx.new()
+	re.compile("[Pp]ress (\\d) \\((\\w+)\\)")
+	t = re.sub(t, "pick $2", true)
+	re.compile("\\b(\\d) \\((\\w+)\\)")
+	t = re.sub(t, "$2", true)
+	for pair in [["Right-drag", "Twist with two fingers"], ["right-drag", "twist with two fingers"], ["Click", "Tap"], ["click", "tap"], ["Press Space", "Tap Stop/Go"], ["press Space", "tap Stop/Go"]]:
+		t = t.replace(pair[0], pair[1])
+	t = t.replace(".  pick", ".  Pick").replace(". pick", ". Pick")
+	if t.begins_with("pick"):
+		t = "P" + t.substr(1)
+	return t
+
+
 func tip(key: String, text: String) -> void:
 	if _hints_shown.has(key):
 		return
 	_hints_shown[key] = true
+	if UiRoot.is_touch():
+		text = touch_words(text)
 	_hint_queue.append([key, text])
 	if OS.get_cmdline_user_args().has("--trace"):
 		print("TIP queued: %s at game frame %d" % [key, game._frame])
@@ -352,7 +371,7 @@ func _build_title() -> void:
 	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pr.add_child(UiKit.label("Press", 20, UiKit.TEXT, 1))
 	pr.add_child(UiArt.keycaps(PackedStringArray(["Enter"]), 32))
-	pr.add_child(UiKit.label("or click", 20, UiKit.TEXT, 1))
+	pr.add_child(UiKit.label("or tap" if UiRoot.is_touch() else "or click", 20, UiKit.TEXT, 1))
 	var ms := UiArt.make("mouse_left", Vector2(26, 36))
 	pr.add_child(ms)
 	pr.add_child(UiKit.label("to begin", 20, UiKit.TEXT, 1))

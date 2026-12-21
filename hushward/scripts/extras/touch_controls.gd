@@ -128,4 +128,19 @@ func _self_test() -> void:
 	print("TEST touch: carved for %.1f Echo, second finger -> echo back to %.1f (block %s)" % [spent, game.echo, sp.touch_block])
 	_touch(1, c + Vector2(150, 0), false)
 	_touch(0, c, false)
+	# the tool bar: tap the Raise tile, then the + side of the brush
+	await get_tree().create_timer(0.3).timeout
+	var tb: Control = game.hud.tools
+	var xf := tb.get_global_transform_with_canvas()
+	var tile := xf * Vector2(UiToolBar.PAD + 1 * (UiToolBar.TILE.x + UiToolBar.GAP) + 40, 36 + UiToolBar.PAD + 50)
+	_touch(0, tile, true)
+	await get_tree().process_frame
+	_touch(0, tile, false)
+	var r0: float = sp.radius
+	var plus := xf * Vector2(UiToolBar.PAD + 8 * (UiToolBar.TILE.x + UiToolBar.GAP) + 18 + UiToolBar.BRUSH_W * 0.8, 36 + UiToolBar.PAD + 50)
+	_touch(0, plus, true)
+	await get_tree().process_frame
+	_touch(0, plus, false)
+	await get_tree().process_frame
+	print("TEST touch: tool bar tap -> tool %d (Raise=1), brush %.1f -> %.1f, echo %.1f (no dig under the bar)" % [sp.tool, r0, sp.radius, game.echo])
 

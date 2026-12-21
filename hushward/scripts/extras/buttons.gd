@@ -21,6 +21,9 @@ var _undo: Button
 var _up: Button
 var _down: Button
 var _a := 0.0
+var _col: VBoxContainer
+var _fold: Button
+var folded := false
 var _lift := 0.0
 
 const W := 214.0
@@ -42,6 +45,13 @@ func setup() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_dock.add_child(col)
+	_col = col
+	# fold the dock away (phones need the screen); the small tab brings it back
+	_fold = _btn("◂  Hide", "")
+	_fold.custom_minimum_size = Vector2(W, 36)
+	_fold.tooltip_text = "Fold the controls away"
+	_fold.pressed.connect(func() -> void: set_folded(not folded))
+	col.add_child(_fold)
 
 	col.add_child(_head("SPEED"))
 	var row := HBoxContainer.new()
@@ -91,8 +101,20 @@ func setup() -> void:
 
 	_root.resized.connect(_place)
 	_place.call_deferred()
+	if game._args.has("test-fold"):
+		set_folded.call_deferred(true)
 	if game._args.has("test-buttons"):
 		_self_test.call_deferred()
+
+
+func set_folded(f: bool) -> void:
+	folded = f
+	for c in _col.get_children():
+		if c != _fold:
+			c.visible = not f
+	_fold.text = "▸" if f else "◂  Hide"
+	_fold.custom_minimum_size = Vector2(44 if f else W, 36)
+	_place.call_deferred()
 
 
 func _head(t: String) -> Label:
@@ -186,7 +208,7 @@ func _process(delta: float) -> void:
 	var sp = game.spirit
 	_lit(_follow, sp.following and sp.follow_target == null)
 	var wv := _walk_node()
-	_walk.visible = wv != null
+	_walk.visible = wv != null and not folded
 	if wv:
 		_lit(_walk, wv.on, Color(0.45, 0.95, 0.6))
 	_undo.disabled = sp._undo.is_empty()
