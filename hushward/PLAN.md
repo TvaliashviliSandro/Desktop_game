@@ -68,6 +68,12 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-21 ~22:50 UTC: first Android APK
+- Debug APK (80 MB, arm64, Vulkan, landscape) on branch android-build: tools/release_android.sh. SDK/NDK/templates in
+  /home/user/deps (see the script header to rebuild after a container reset). Effekseer + Terrain3D built for arm64
+  (gitignored addons/*/bin); ozz uses recorded clips. Not yet run on a real phone: waiting for the user's test.
+- Next (M-5): app icon, release signing, .aab; then tune from the user's phone feedback.
+
 ### 2026-12-21 ~22:40 UTC: hourly check-in, phone part 2
 - M-3 done: tool bar tappable (it had mouse_filter IGNORE: tools were keys-only), brush -/+, foldable dock,
   finger wording (Hud.touch_words). Tested: tap Raise tile -> tool 1, + -> radius 3.0, no dig under the bar.
