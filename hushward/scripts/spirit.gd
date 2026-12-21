@@ -32,6 +32,7 @@ var _rig_ready := false
 var tool := Tool.CARVE
 var radius := 2.5
 var following := true
+var follow_target: Node3D = null  # a single pilgrim to follow (click one); null = the whole group
 var sensitivity := 1.0  # set from the pause menu settings
 
 var cursor: Decal
@@ -151,6 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if mb.pressed:
 					distance = minf(150.0, distance * 1.12)
 			MOUSE_BUTTON_LEFT:
+				if mb.pressed and _click_pilgrim(mb.position):
+					get_viewport().set_input_as_handled()
+					return
 				if tool == Tool.BRIDGE or tool == Tool.TUNNEL or tool == Tool.STAIRS:
 					if mb.pressed and _hit:
 						_bridge_start = _hit_pos
@@ -204,7 +208,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_8: tool = Tool.FLATTEN
 			KEY_BRACKETLEFT: radius = maxf(1.5, radius - 0.5)
 			KEY_BRACKETRIGHT: radius = minf(6.0, radius + 0.5)
-			KEY_F: following = true
+			KEY_F:
+				following = true
+				follow_target = null
 			KEY_Z:
 				if k.ctrl_pressed:
 					undo_last()
@@ -212,7 +218,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	var space := get_world_3d().direct_space_state
-	# --- keyboard pan / rotate (targets only)
+	delta = delta / maxf(Engine.time_scale, 0.01)  # the camera moves in real time, whatever the game speed
+	# --- keyboard pan / rotate / fly (targets only)
 	var move := Vector3.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move.z -= 1
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move.z += 1
@@ -220,31 +227,33 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move.x += 1
 	if Input.is_key_pressed(KEY_Q): yaw += delta * 1.6
 	if Input.is_key_pressed(KEY_E): yaw -= delta * 1.6
-	if move != Vector3.ZERO:
+	var lift := 0.0
+	if (Input.is_key_pressed(KEY_R) and not game.game_over) or Input.is_key_pressed(KEY_PAGEUP): lift += 1.0
+	if (Input.is_key_pressed(KEY_C) and not game.victory) or Input.is_key_pressed(KEY_PAGEDOWN): lift -= 1.0
+	if move != Vector3.ZERO or lift != 0.0:
 		following = false
+		follow_target = null
 		focus += move.normalized().rotated(Vector3.UP, _yaw_s) * maxf(12.0, distance) * 0.8 * delta
-	if following and game.pilgrims_alive() > 0:
-		focus = game.pilgrim_centroid()
-	else:
-		# free camera: hold the focus on the ground, averaged over a few samples so it glides
-		var sum := 0.0
-		var n := 0
-		for o in [Vector2.ZERO, Vector2(5, 0), Vector2(-5, 0), Vector2(0, 5), Vector2(0, -5)]:
-			var g: float = game.world.ground_hit(focus.x + o.x, focus.z + o.y, space, focus.y + 80.0)
-			if not is_nan(g):
-				sum += g
-				n += 1
-		if n > 0:
-			focus.y = sum / n
+		focus.y += lift * maxf(8.0, distance * 0.5) * delta
+	if following:
+		if follow_target and is_instance_valid(follow_target) and follow_target.is_alive():
+			focus = follow_target.global_position
+		elif game.pilgrims_alive() > 0:
+			follow_target = null
+			focus = game.pilgrim_centroid()
+	# free camera: anywhere, but the focus never goes into the mountain
+	var g: float = game.world.ground_hit(focus.x, focus.z, space, focus.y + 200.0)
+	if not is_nan(g) and focus.y < g + 0.5:
+		focus.y = g + 0.5
 
-	# --- ease the rig toward the targets (frame-rate independent)
+	# --- ease the rig toward the targets (frame-rate independent, real time)
 	if not _rig_ready:
 		snap()
 	var k_pos := 1.0 - exp(-delta * (3.5 if following else 9.0))
 	var k_rot := 1.0 - exp(-delta * 12.0)
 	var k_zoom := 1.0 - exp(-delta * 8.0)
 	_focus_s = _focus_s.lerp(focus, k_pos)
-	_ground_y = lerpf(_ground_y, _focus_s.y, 1.0 - exp(-delta * 2.5))  # height glides more slowly
+	_ground_y = _focus_s.y
 	_yaw_s = lerp_angle(_yaw_s, yaw, k_rot)
 	_pitch_s = lerpf(_pitch_s, pitch, k_rot)
 	_dist_s = lerpf(_dist_s, distance, k_zoom)
@@ -264,6 +273,38 @@ func _process(delta: float) -> void:
 	_nav_t -= delta
 	if _edit_n > 0 and _nav_t <= 0.0:
 		_flush_edits()
+
+
+## Clicking a pilgrim focuses the camera on them and follows them (F returns to the group).
+func _click_pilgrim(mp: Vector2) -> bool:
+	var from := camera.project_ray_origin(mp)
+	var to := from + camera.project_ray_normal(mp) * 400.0
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var best: Node3D = null
+	if not hit.is_empty() and hit.collider is Pilgrim:
+		best = hit.collider
+	else:
+		# a little forgiving: nearest pilgrim to the ray within 1 m
+		var bd := 1.0
+		for p in game.pilgrims:
+			if not p.is_alive():
+				continue
+			var c: Vector3 = p.global_position + Vector3.UP * 0.9
+			var t := (c - from).dot((to - from).normalized())
+			if t <= 0.0:
+				continue
+			var d := c.distance_to(from + (to - from).normalized() * t)
+			if d < bd and (hit.is_empty() or t < from.distance_to(hit.position) + 1.0):
+				bd = d
+				best = p
+	if best == null:
+		return false
+	follow_target = best
+	following = true
+	distance = minf(distance, 22.0)
+	game.hud.message("Following %s. F to follow the whole group." % best.display_name, 2.5)
+	return true
 
 
 func _update_cursor(space: PhysicsDirectSpaceState3D) -> void:

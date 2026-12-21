@@ -17,7 +17,12 @@
 | T1-09 Footprints | DONE | extras/footprints.gd |
 | T1-10 Pilgrim voices (barks) | DONE | extras/barks.gd |
 | T1-11 Rescue the quieted (ghost lanterns, 60 s) | DONE | extras/rescue.gd (+ Pilgrim.restore_next) |
-| T1-04 tutorial, T1-05 save | not started (largest items) | |
+| T1-04 Tutorial (6 lessons, K skips, shown once) | DONE | extras/tutorial.gd |
+| U-01 Mouse dock: speed 1x/2x/3x, follow, walk view, camera up/down, undo, menu | DONE (user request) | extras/buttons.gd |
+| U-02 Free camera (R/C or PgUp/PgDn fly, stops at ground), click a pilgrim to follow it | DONE (user request) | spirit.gd |
+| U-03 Game speed only speeds the game: camera and music real-time, Echo regen x speed² | DONE (user request) | spirit.gd, main.gd |
+| U-04 Soundtrack: 3-4 min fantasy/arcade/funky tracks | in progress (music agent) | scripts/audio.gd, assets/music/ |
+| T1-05 save | not started | |
 
 
 Everything here is **planned, not built yet**. Each idea has an ID so we can say "keep T1-03, drop T3-12".

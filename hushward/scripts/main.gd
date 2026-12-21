@@ -656,7 +656,7 @@ func _update_game(delta: float) -> void:
 		for p in pilgrims:
 			if p.is_alive() and not p.stuck and not p.is_in_group("stray"):
 				group_back = maxf(group_back, p.flat_distance_to_target())
-	echo = minf(echo_max, echo + delta * 0.9 * diff(1.25, 1.0, 0.85) * (dangers.echo_factor() if dangers.is_inside_tree() else 1.0))  # the mountain slowly gathers its will
+	echo = minf(echo_max, echo + delta * 0.9 * Engine.time_scale * diff(1.25, 1.0, 0.85) * (dangers.echo_factor() if dangers.is_inside_tree() else 1.0))  # the mountain slowly gathers its will
 
 	# Strays: lone pilgrims waiting on the mountainside join when the group passes.
 	for s in get_tree().get_nodes_in_group("stray"):
