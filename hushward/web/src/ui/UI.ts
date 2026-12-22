@@ -126,7 +126,7 @@ export class UI {
     onExt(game, 'tip', ({ key, text }) => this.tips.tip(key, text));
     onExt(game, 'story', ({ text }) => this.message(text, 7));
     onExt(game, 'region:changed', ({ index, name, line }) => {
-      if (index > 0 || ext(game).state?.started) regionCard(this.root, name, line);
+      if (index > 0) regionCard(this.root, name, line); // main.gd: no card for the first region
     });
     onExt(game, 'game:over', ({ victory }) => this.showOver(victory));
     ev.once('world:ready', () => this.onReady());
