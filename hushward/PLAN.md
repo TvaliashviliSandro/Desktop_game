@@ -68,6 +68,14 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22 ~19:30 UTC: phone redesign + pathfinding fix (web)
+- User: web version "not made for the phone", camera horrible, pathfinding worse than PC.
+- Phone UX (2f0e587): filtered/locked touch gestures, flat-plane pan with momentum, recenter (double-tap/◎/idle),
+  brush 70 px above finger, two-tap Bridge/Tunnel/Stairs with ✓/✕, PhoneHud (one tool button + fan, ⋯ sheet),
+  UI ~10% of screen. Pathfinding (6234583): Godot-style nav box (no detours through cached tiles), rock-only
+  headroom/wall checks; unaided stuck time now matches Godot per seed. APK rebuilt; waiting for the user's test.
+- Open: ui-test "Continue restores the run" fails (also before the redesign; journey-test Continue passed) - check.
+
 ### 2026-12-22 ~15:00 UTC: WEB VERSION PLAYABLE (all parts merged + integration pass)
 - A (pilgrims/nav), B (rules), C (UI/audio/meta) merged into hushward; integration 14c9462..071944d: reachable
   beacons, lantern removal at low Echo, smaller build, shader precompile, unbury fix. Journey bot
