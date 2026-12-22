@@ -295,5 +295,34 @@ beacons/pilgrims/edits on every seed. Main-thread JS avg 3.4-4.9 ms/frame; aroun
 the worst frame was ≤ 29 ms. The one frame over 50 ms per run (47-119 ms here) is the first cairn being built
 (`beacon:next 0`, 1.5-2 s after the camp is set up, normally while the title is still shown).
 
+### Pathfinding vs the PC version (`scripts/path-test.mjs`, Godot `--pathstats`)
+
+Same seeds, 300 s of game time each, unaided and with the bot; the same numbers on both sides (seconds with most
+pilgrims stuck, metres walked toward / away from their targets, the first beacon). Godot:
+`godot --headless --fixed-fps 60 -- --autostart --pathstats [--bot] --seed=N --frames=18000 --shot=/dev/null`
+(`--pathpos` prints the tracks, `--navdump=prefix` the baked polygons). Web: `node scripts/path-test.mjs 300
+20261220,7,1234 nobot,bot shots` (also writes top-down navmesh + track maps, `shots/path_*`).
+
+What was wrong, and what changed:
+- **Detours through cached tiles.** Godot's navmesh is one box (group + goal + 18 m, grown 10 m, sticky, clamped to
+  180 m). The web baked 32 m tiles and *kept* them, and the box also took in the 14 beacon candidates while one
+  was chosen, so Detour found 100-170 m routes around the mountain that the PC version never sees: pilgrims walked
+  away from the cairn, split up and "lost the way" (path 3x the straight distance, a third of all walking away
+  from the target). Now `NavBaker.gbox` is Godot's box (refit once a beacon is chosen) and the polygons outside
+  it are flagged off (`FLAG_OUTSIDE`, the worker sends polygon centres with each tile; ≤ 1 ms/frame to re-flag).
+  The navmesh itself matches Godot's closely (`shots/path_20261220_godot_map.jpg` vs `..._web_after_map.jpg`).
+- **The body refused what the navmesh allowed.** The headroom test was `sdf(g + 1.25) < 0.1`, but the SDF is the
+  distance to *any* rock: a cliff face beside the path read as a ceiling and held pilgrims for a minute or more
+  (seed 7 bot: 292 pilgrim-seconds "blocked"). The wall/headroom tests now look for rock itself, and a gentle
+  capsule-like push (chest height, ≤ 0.9 m/s) keeps them off rock faces.
+- A goal far from walkable ground now gets a route toward the nearest ground around it (Godot's
+  `map_get_closest_point`), and a pilgrim left outside the clamped box still finds a way back (Godot left them
+  standing).
+
+Result (SwiftShader, phone emulation, game speed 3x): unaided, the web group now behaves like the PC one (same
+approach, same spot under the first cairn); with the bot it is stuck less than the Godot bot (whose bot has no
+Stairs). Main thread: the navmesh's own work stayed under 8 ms in a quiet run (0 of 1781 frames > 8 ms, 6 > 4 ms);
+the 10-16 ms outliers in the busy 4-core runs come and go with CPU contention.
+
 Not ported on purpose: Terrain3D (coarse LOD covers it), Effekseer runtime, ozz-animation runtime, Vulkan/
 SDFGI/volumetric fog (phone budget; fog + Hush shading approximate the look).
