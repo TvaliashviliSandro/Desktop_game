@@ -1,0 +1,244 @@
+/// <reference lib="webworker" />
+// Navmesh worker (nav_baker.gd): meshes the live voxels of one 32 m column with Surface Nets (one ring of
+// extra quads so neighbouring tiles join) and bakes a Recast/Detour tile from it. Nothing of this runs on
+// the main thread: it only assembles voxel grids it already has (or none: then the generator fills in here)
+// and adds the finished tile to its NavMesh.
+import {
+  init as recastInit, RecastChunkyTriMesh, TrianglesArray, VerticesArray, type RecastPolyMesh,
+  freeCompactHeightfield, freeContourSet, freeHeightfield, freePolyMesh, freePolyMeshDetail,
+} from '@recast-navigation/core';
+import { buildTiledNavMeshRcConfig, generateTileNavMeshData } from '@recast-navigation/generators';
+import recastWasm from '@recast-navigation/wasm/wasm';
+import { CHUNK, CRAG_AMP, MISSING, P, P3, PAD, SDF_Q_INV, chunkKey, quant } from '../world/constants';
+import { TerrainGenerator } from '../world/generator';
+import { meshSurfaceNets } from '../world/surfaceNets';
+import { NAV, TILE, type NavReply, type NavRequest, type TileDebug } from './protocol';
+
+let gen: TerrainGenerator | null = null;
+/** player-edited chunks (the truth wherever they exist) */
+const overrides = new Map<string, Int16Array>();
+let rcConfig: ReturnType<typeof buildTiledNavMeshRcConfig>['config'] | null = null;
+let ready: Promise<void> | null = null;
+
+const fgrid = new Float32Array(P3);
+const hcol = new Float32Array(P * P);
+
+function post(r: NavReply, transfer: Transferable[] = []): void {
+  (self as unknown as Worker).postMessage(r, transfer);
+}
+
+async function setup(seed: number): Promise<void> {
+  gen = new TerrainGenerator(seed);
+  await recastInit(recastWasm);
+  const climb = Math.floor(NAV.agentMaxClimb / NAV.ch);
+  rcConfig = buildTiledNavMeshRcConfig({
+    recastConfig: {
+      cs: NAV.cs, ch: NAV.ch, tileSize: TILE / NAV.cs, borderSize: 0,
+      walkableSlopeAngle: NAV.agentMaxSlope,
+      walkableHeight: Math.ceil(NAV.agentHeight / NAV.ch),
+      walkableClimb: climb,
+      walkableRadius: Math.ceil(NAV.agentRadius / NAV.cs),
+      maxEdgeLen: 0,
+      maxSimplificationError: NAV.edgeMaxError,
+      minRegionArea: NAV.regionMinSize,
+      mergeRegionArea: NAV.regionMergeSize,
+      maxVertsPerPoly: 6,
+      detailSampleDist: NAV.detailSampleDistance,
+      detailSampleMaxError: NAV.detailSampleMaxError,
+    },
+    navMeshBounds: [[0, 0, 0], [TILE, 10, TILE]],
+  }).config;
+  post({ type: 'ready' });
+}
+
+/** The column's surface as world-space triangles (Surface Nets with a one-cell overlap ring). */
+function meshColumn(cx: number, cz: number, grids: { cy: number; grid: Int16Array }[] | null): { pos: Float32Array; idx: Int32Array } {
+  const g = gen!;
+  const X0 = cx * CHUNK, Z0 = cz * CHUNK;
+  // generated heights over the padded column
+  let hmin = Infinity, hmax = -Infinity;
+  for (let k = 0; k < P; k++)
+    for (let i = 0; i < P; i++) {
+      const h = g.height2d(X0 + i - PAD, Z0 + k - PAD);
+      hcol[i + P * k] = h;
+      if (h < hmin) hmin = h;
+      if (h > hmax) hmax = h;
+    }
+  const cys = new Set<number>();
+  const given = new Map<number, Int16Array>();
+  if (grids) for (const gr of grids) { cys.add(gr.cy); given.set(gr.cy, gr.grid); }
+  else {
+    for (let cy = Math.floor((hmin - CRAG_AMP - 3) / CHUNK); cy <= Math.floor((hmax + CRAG_AMP + 3) / CHUNK); cy++) cys.add(cy);
+    // edited chunks in this column or touching its padding
+    for (const k of overrides.keys()) {
+      const [ox, oy, oz] = k.split(',').map(Number);
+      if (Math.abs(ox - cx) <= 1 && Math.abs(oz - cz) <= 1) cys.add(oy);
+    }
+  }
+  const parts: { p: Float32Array; i: Uint16Array | Uint32Array; n: number }[] = [];
+  let nv = 0, ni = 0;
+  for (const cy of [...cys].sort((a, b) => a - b)) {
+    const Y0 = cy * CHUNK;
+    const q = given.get(cy);
+    for (let k = 0; k < P; k++)
+      for (let i = 0; i < P; i++) {
+        const wx = X0 + i - PAD, wz = Z0 + k - PAD;
+        const h = hcol[i + P * k];
+        const ocx = Math.floor(wx / CHUNK), ocz = Math.floor(wz / CHUNK);
+        for (let j = 0; j < P; j++) {
+          const n = i + P * (j + P * k);
+          let v = q ? q[n] : MISSING;
+          if (v === MISSING) {
+            const wy = Y0 + j - PAD;
+            const o = overrides.size ? overrides.get(chunkKey(ocx, Math.floor(wy / CHUNK), ocz)) : undefined;
+            if (o) {
+              const lx = wx - ocx * CHUNK, ly = wy - Math.floor(wy / CHUNK) * CHUNK, lz = wz - ocz * CHUNK;
+              v = o[lx + CHUNK * (ly + CHUNK * lz)];
+            } else v = quant(g.sdfWithH(wx, wy, wz, h));
+          }
+          fgrid[n] = v * SDF_Q_INV;
+        }
+      }
+    const m = meshSurfaceNets(fgrid, 1, true);
+    if (!m) continue;
+    const p = m.positions;
+    for (let v = 0; v < m.vertexCount; v++) {
+      p[v * 3] += X0;
+      p[v * 3 + 1] += Y0;
+      p[v * 3 + 2] += Z0;
+    }
+    parts.push({ p, i: m.indices, n: m.vertexCount });
+    nv += m.vertexCount;
+    ni += m.indexCount;
+  }
+  const pos = new Float32Array(nv * 3);
+  const idx = new Int32Array(ni);
+  let ov = 0, oi = 0;
+  for (const pt of parts) {
+    pos.set(pt.p.subarray(0, pt.n * 3), ov * 3);
+    for (let k = 0; k < pt.i.length; k++) idx[oi++] = pt.i[k] + ov;
+    ov += pt.n;
+  }
+  return { pos, idx };
+}
+
+/** walk_view.gd data: fan-triangulated polygons, rim flags (edges with no neighbour) and the rim edges. */
+function debugFrom(pm: RecastPolyMesh): TileDebug {
+  const nvp = pm.nvp(), np = pm.npolys(), nvt = pm.nverts();
+  const bmin = pm.bmin(), cs = pm.cs(), ch = pm.ch();
+  const vx = new Float32Array(nvt * 3);
+  for (let v = 0; v < nvt; v++) {
+    vx[v * 3] = bmin.x + pm.verts(v * 3) * cs;
+    vx[v * 3 + 1] = bmin.y + (pm.verts(v * 3 + 1) + 1) * ch; // +1: like Detour, the surface sits a cell up
+    vx[v * 3 + 2] = bmin.z + pm.verts(v * 3 + 2) * cs;
+  }
+  const rimV = new Uint8Array(nvt);
+  const edges: number[] = [];
+  const polys: number[][] = [];
+  for (let p = 0; p < np; p++) {
+    const base = p * nvp * 2;
+    const vs: number[] = [];
+    for (let j = 0; j < nvp; j++) {
+      const v = pm.polys(base + j);
+      if (v === 0xffff) break;
+      vs.push(v);
+    }
+    for (let j = 0; j < vs.length; j++) {
+      const nei = pm.polys(base + nvp + j);
+      if (nei === 0xffff) {
+        const a = vs[j], b = vs[(j + 1) % vs.length];
+        rimV[a] = rimV[b] = 1;
+        edges.push(vx[a * 3], vx[a * 3 + 1], vx[a * 3 + 2], vx[b * 3], vx[b * 3 + 1], vx[b * 3 + 2]);
+      }
+    }
+    polys.push(vs);
+  }
+  let nt = 0;
+  for (const vs of polys) nt += Math.max(0, vs.length - 2);
+  const fill = new Float32Array(nt * 9);
+  const rim = new Uint8Array(nt * 3);
+  let f = 0;
+  for (const vs of polys)
+    for (let k = 1; k < vs.length - 1; k++)
+      for (const v of [vs[0], vs[k + 1], vs[k]]) {
+        fill[f * 3] = vx[v * 3];
+        fill[f * 3 + 1] = vx[v * 3 + 1];
+        fill[f * 3 + 2] = vx[v * 3 + 2];
+        rim[f++] = rimV[v];
+      }
+  return { fill, rim, edges: new Float32Array(edges) };
+}
+
+function bake(tx: number, tz: number, genN: number, wantDebug: boolean, grids: { cy: number; grid: Int16Array }[] | null): void {
+  const t0 = performance.now();
+  const { pos, idx } = meshColumn(tx, tz, grids);
+  const t1 = performance.now();
+  const reply = (data: Uint8Array | null, polys: number, debug: TileDebug | null, error?: string): void => {
+    const tr: Transferable[] = [];
+    if (data) tr.push(data.buffer);
+    if (debug) tr.push(debug.fill.buffer, debug.rim.buffer, debug.edges.buffer);
+    // hand the voxel grid buffers back for reuse (no 100 KB allocations per chunk on the main thread)
+    const back = grids ? grids.map((g) => g.grid) : [];
+    for (const b of back) tr.push(b.buffer);
+    post({ type: 'tile', tx, tz, gen: genN, data, polys, tris: idx.length / 3, msMesh: t1 - t0, msBake: performance.now() - t1, debug, error, back }, tr);
+  };
+  if (idx.length === 0) return reply(null, 0, null);
+  let ymin = Infinity, ymax = -Infinity;
+  for (let v = 1; v < pos.length; v += 3) {
+    if (pos[v] < ymin) ymin = pos[v];
+    if (pos[v] > ymax) ymax = pos[v];
+  }
+  const verts = new VerticesArray();
+  verts.copy(pos);
+  const tris = new TrianglesArray();
+  tris.copy(idx);
+  const chunky = new RecastChunkyTriMesh();
+  try {
+    if (!chunky.init(verts, tris, idx.length / 3, 256)) return reply(null, 0, null, 'chunky');
+    const r = generateTileNavMeshData(verts, tris, rcConfig!, chunky, {
+      x: tx, y: tz, bmin: [tx * TILE, ymin - 1, tz * TILE], bmax: [(tx + 1) * TILE, ymax + 2, (tz + 1) * TILE],
+    }, { buildBvTree: true }, true);
+    const pm = r.intermediates.polyMesh;
+    const npolys = pm ? pm.npolys() : 0;
+    const debug = wantDebug && pm ? debugFrom(pm) : null;
+    // free the intermediates we kept for the debug view
+    const it = r.intermediates;
+    freeAll(it);
+    if (!r.success) return reply(null, 0, null, r.error);
+    if (!r.data) return reply(null, 0, debug);
+    const bytes = r.data.toTypedArray().slice();
+    r.data.destroy();
+    reply(bytes, npolys, debug);
+  } finally {
+    chunky.destroy();
+    verts.destroy();
+    tris.destroy();
+  }
+}
+
+// keepIntermediates=true leaves these alive: free them here
+function freeAll(it: { heightfield?: unknown; compactHeightfield?: unknown; contourSet?: unknown; polyMesh?: unknown; polyMeshDetail?: unknown }): void {
+  if (it.heightfield) freeHeightfield(it.heightfield as never);
+  if (it.compactHeightfield) freeCompactHeightfield(it.compactHeightfield as never);
+  if (it.contourSet) freeContourSet(it.contourSet as never);
+  if (it.polyMesh) freePolyMesh(it.polyMesh as never);
+  if (it.polyMeshDetail) freePolyMeshDetail(it.polyMeshDetail as never);
+}
+
+self.onmessage = async (e: MessageEvent<NavRequest & { grids?: { cy: number; grid: Int16Array }[] }>) => {
+  const m = e.data;
+  if (m.type === 'init') {
+    ready = setup(m.seed);
+    return;
+  }
+  await ready;
+  if (m.type === 'edits') {
+    for (const c of m.chunks) overrides.set(chunkKey(c.cx, c.cy, c.cz), c.data);
+  } else if (m.type === 'bake') {
+    try {
+      bake(m.tx, m.tz, m.gen, m.debug, m.grids ?? null);
+    } catch (err) {
+      post({ type: 'tile', tx: m.tx, tz: m.tz, gen: m.gen, data: null, polys: 0, tris: 0, msMesh: 0, msBake: 0, debug: null, error: String(err) });
+    }
+  }
+};

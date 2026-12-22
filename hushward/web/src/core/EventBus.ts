@@ -2,6 +2,7 @@
 // Add new events to GameEvents (the payload type is checked at every emit/on).
 import type { EditBox } from '../world/TerrainEditor';
 import type { ToolId } from '../game/Tools';
+import type { Pilgrim } from '../pilgrims/Pilgrim';
 
 export interface GameEvents {
   /** voxels changed (navmesh rebake, boulders, dangers… subscribe here) */
@@ -46,6 +47,14 @@ export interface GameEvents {
   'boulder:settled': { x: number; y: number; z: number; r: number };
   'shade:spawned': { x: number; y: number; z: number };
   'shrine:woken': { reward: number };
+  // A: pilgrims & navigation (src/pilgrims, src/nav)
+  'pilgrim:arrived': { p: Pilgrim };
+  'pilgrim:lost': { p: Pilgrim; reason: string };
+  'pilgrim:stuck': { p: Pilgrim; stuck: boolean };
+  'pilgrim:joined': { p: Pilgrim };
+  /** a quieted pilgrim came back (extras/rescue.gd); state.lost was already decremented */
+  'pilgrim:rescued': { p: Pilgrim };
+  'walkview:changed': { on: boolean };
 }
 
 type Handler<T> = (payload: T) => void;

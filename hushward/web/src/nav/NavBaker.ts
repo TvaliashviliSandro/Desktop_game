@@ -1,0 +1,412 @@
+// NavBaker: port of nav_baker.gd. A tiled Recast/Detour navmesh over the live voxel terrain.
+//
+// Godot baked one box around the pilgrims and their goal (meshing on a worker thread, Recast on its own
+// thread, but a main-thread voxel copy that hitched). Here the box is split into 32 m tiles (one per voxel
+// column) and each tile is meshed + baked in nav.worker.ts. The main thread only assembles the voxel grids
+// it already holds (≤ 1 column per frame, measured) and adds finished tiles to its Detour NavMesh, which
+// the pilgrims query synchronously (paths are fast; bakes are not).
+//
+//   nav.cover(points)        ask for tiles covering these points (+ MARGIN, clamped like Godot): cheap, call often
+//   nav.notifyEdit(box)      terrain changed: rebake the touched tiles after a 0.35 s debounce
+//   nav.findPath(a, b, out)  straight path (Godot NavigationAgent3D path) + reachability of b
+//   nav.closestPoint(p)      nearest navmesh point (map_get_closest_point)
+//   nav.onBaked(fn)          a tile was added/replaced (walk view, repaths)
+import * as THREE from 'three';
+import {
+  init as recastInit, NavMesh, NavMeshParams, NavMeshQuery, UnsignedCharArray, Detour, statusFailed,
+  type QueryFilter,
+} from '@recast-navigation/core';
+import recastWasm from '@recast-navigation/wasm/wasm';
+import { CHUNK, CRAG_AMP, P, P3, colKey } from '../world/constants';
+import { assembleSlab } from './assemble';
+import type { World } from '../world/World';
+import type { EditBox } from '../world/TerrainEditor';
+import { TILE, type NavReply, type TileDebug } from './protocol';
+
+/** nav_baker.gd */
+export const MAX_HALF_EXTENT = 90;
+export const MARGIN = 18;
+const EDIT_DEBOUNCE = 0.35;
+const MAX_IN_FLIGHT = 2;
+const MAX_TILES = 512;
+/** main-thread ms per frame for copying voxels into bake grids */
+const ASSEMBLE_BUDGET_MS = 0.6;
+
+interface Tile {
+  tx: number;
+  tz: number;
+  /** generation wanted (bumped by edits); `have` = generation of the tile in the navmesh, -1 = none */
+  want: number;
+  have: number;
+  inFlight: boolean;
+  ref: number;
+  polys: number;
+  debug: TileDebug | null;
+  used: number;
+}
+
+export interface PathResult {
+  ok: boolean;
+  /** the path ends within `reach` of the target (Godot is_target_reachable) */
+  reachable: boolean;
+  /** last point of the path (Godot get_final_position) */
+  final: THREE.Vector3;
+}
+
+const tkey = (tx: number, tz: number): string => `${tx},${tz}`;
+
+export class NavBaker {
+  ready = false;
+  bakeCount = 0;
+  lastBakeMs = 0;
+  /** bumped every time the navmesh changes (pilgrims repath) */
+  version = 0;
+  /** main-thread ms spent by the baker in the worst frame since reset (perf tests) */
+  worstMainMs = 0;
+  lastMainMs = 0;
+  /** worker ms (mesh + bake) of the last tiles */
+  stats = { tiles: 0, workerMs: 0, worstWorkerMs: 0, assembleMs: 0, worstAssembleMs: 0, addMs: 0, worstAddMs: 0 };
+  /** ask the worker for the walk-view polygons with each tile (small) */
+  debugWanted = true;
+
+  readonly tiles = new Map<string, Tile>();
+  private worker: Worker;
+  private navMesh: NavMesh | null = null;
+  private query: NavMeshQuery | null = null;
+  private filter: QueryFilter | null = null;
+  private inFlight = 0;
+  private box = { x0: 0, z0: 0, x1: 0, z1: 0, set: false };
+  private boxPts: THREE.Vector3[] = [];
+  private editT = -1;
+  private dirtyChunks = new Set<string>();
+  private dirtyTiles = new Set<string>();
+  private results: NavReply[] = [];
+  private listeners: ((tx: number, tz: number) => void)[] = [];
+  private frame = 0;
+  private bakeStart = new Map<string, number>();
+
+  constructor(private world: World, seed: number) {
+    this.worker = new Worker(new URL('./nav.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (e: MessageEvent<NavReply>) => this.results.push(e.data);
+    this.worker.onerror = (e) => console.error('nav worker error', e.message);
+    this.worker.postMessage({ type: 'init', seed });
+    // edits restored from a save: the worker needs them where the main thread has no voxels
+    const chunks = [...world.store.edited].map(([k, d]) => {
+      const [cx, cy, cz] = k.split(',').map(Number);
+      return { cx, cy, cz, data: d.slice() };
+    });
+    if (chunks.length) this.worker.postMessage({ type: 'edits', chunks }, chunks.map((c) => c.data.buffer));
+    void this.initDetour();
+  }
+
+  private async initDetour(): Promise<void> {
+    await recastInit(recastWasm);
+    const nm = new NavMesh();
+    const params = NavMeshParams.create({ orig: { x: 0, y: 0, z: 0 }, tileWidth: TILE, tileHeight: TILE, maxTiles: MAX_TILES, maxPolys: 1 << 13 });
+    if (!nm.initTiled(params)) throw new Error('navmesh init failed');
+    this.navMesh = nm;
+    this.query = new NavMeshQuery(nm, { maxNodes: 8192 });
+    this.filter = this.query.defaultFilter;
+    this.ready = true;
+  }
+
+  onBaked(fn: (tx: number, tz: number) => void): () => void {
+    this.listeners.push(fn);
+    return () => (this.listeners = this.listeners.filter((f) => f !== fn));
+  }
+
+  /** nav_baker.gd cover(): the tiles of the box around these points must be baked. */
+  cover(points: THREE.Vector3[]): void {
+    if (!points.length) return;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const p of points) {
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
+      z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
+    }
+    x0 -= MARGIN; z0 -= MARGIN; x1 += MARGIN; z1 += MARGIN;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const hx = Math.min((x1 - x0) / 2, MAX_HALF_EXTENT), hz = Math.min((z1 - z0) / 2, MAX_HALF_EXTENT);
+    this.box = { x0: cx - hx, z0: cz - hz, x1: cx + hx, z1: cz + hz, set: true };
+    this.boxPts = points;
+    for (let tz = Math.floor(this.box.z0 / TILE); tz <= Math.floor(this.box.z1 / TILE); tz++)
+      for (let tx = Math.floor(this.box.x0 / TILE); tx <= Math.floor(this.box.x1 / TILE); tx++) {
+        const k = tkey(tx, tz);
+        let t = this.tiles.get(k);
+        if (!t) this.tiles.set(k, (t = { tx, tz, want: 0, have: -1, inFlight: false, ref: 0, polys: 0, debug: null, used: 0 }));
+        t.used = this.frame;
+      }
+  }
+
+  /** Every tile of the current box is baked and up to date (no partial-coverage "stuck"). */
+  coverComplete(): boolean {
+    if (!this.box.set) return false;
+    for (const t of this.tiles.values()) if (t.used === this.frame && (t.have < t.want || t.have < 0)) return false;
+    return true;
+  }
+
+  isTileBakedAt(x: number, z: number): boolean {
+    const t = this.tiles.get(tkey(Math.floor(x / TILE), Math.floor(z / TILE)));
+    return !!t && t.have >= 0;
+  }
+
+  /** nav_baker.gd notify_edit(): rebake what the edit touched (debounced). */
+  notifyEdit(b: EditBox): void {
+    for (let cz = Math.floor((b.z0 - 2) / CHUNK); cz <= Math.floor((b.z1 + 2) / CHUNK); cz++)
+      for (let cy = Math.floor((b.y0 - 2) / CHUNK); cy <= Math.floor((b.y1 + 2) / CHUNK); cy++)
+        for (let cx = Math.floor((b.x0 - 2) / CHUNK); cx <= Math.floor((b.x1 + 2) / CHUNK); cx++) this.dirtyChunks.add(`${cx},${cy},${cz}`);
+    // a tile reads its column plus a 1-2 m ring of the neighbours
+    for (let tz = Math.floor((b.z0 - 3) / TILE); tz <= Math.floor((b.z1 + 3) / TILE); tz++)
+      for (let tx = Math.floor((b.x0 - 3) / TILE); tx <= Math.floor((b.x1 + 3) / TILE); tx++) {
+        if (this.tiles.has(tkey(tx, tz))) this.dirtyTiles.add(tkey(tx, tz));
+      }
+    this.editT = EDIT_DEBOUNCE;
+  }
+
+  /** Per frame (real time): results, debounced edits, new bake requests. Main-thread work is measured. */
+  update(dt: number): void {
+    const t0 = performance.now();
+    this.frame++;
+    // keep the current box marked as used (cover() may not be called every frame)
+    if (this.box.set) for (const t of this.tiles.values()) if (this.inBox(t)) t.used = this.frame;
+    let ta = performance.now();
+    if (this.ready) this.collect();
+    this.phase('collect', ta);
+    if (this.editT >= 0) {
+      this.editT -= dt;
+      ta = performance.now();
+      if (this.editT < 0) this.flushEdits();
+      this.phase('flush', ta);
+    }
+    ta = performance.now();
+    if (this.ready) this.request();
+    this.phase('request', ta);
+    this.evict();
+    const ms = performance.now() - t0;
+    this.lastMainMs = ms;
+    if (ms > this.worstMainMs) this.worstMainMs = ms;
+  }
+
+  /** worst ms per phase of update() */
+  readonly phases: Record<string, number> = {};
+  private phase(name: string, t0: number): void {
+    const ms = performance.now() - t0;
+    if (!(ms <= (this.phases[name] ?? 0))) this.phases[name] = +ms.toFixed(2);
+  }
+
+  private inBox(t: Tile): boolean {
+    const b = this.box;
+    return (t.tx + 1) * TILE > b.x0 && t.tx * TILE <= b.x1 && (t.tz + 1) * TILE > b.z0 && t.tz * TILE <= b.z1;
+  }
+
+  private flushEdits(): void {
+    const chunks: { cx: number; cy: number; cz: number; data: Int16Array }[] = [];
+    for (const k of this.dirtyChunks) {
+      const d = this.world.store.edited.get(k);
+      if (!d) continue;
+      const [cx, cy, cz] = k.split(',').map(Number);
+      chunks.push({ cx, cy, cz, data: d.slice() });
+    }
+    this.dirtyChunks.clear();
+    if (chunks.length) this.worker.postMessage({ type: 'edits', chunks }, chunks.map((c) => c.data.buffer));
+    for (const k of this.dirtyTiles) {
+      const t = this.tiles.get(k);
+      if (t) t.want++;
+    }
+    this.dirtyTiles.clear();
+  }
+
+  /** a tile whose voxel grids are being assembled, one chunk per frame */
+  private gridPool: Int16Array[] = [];
+  private pending: { t: Tile; cys: number[]; grids: { cy: number; grid: Int16Array }[]; cur: { cy: number; grid: Int16Array; k: number } | null } | null = null;
+
+  private request(): void {
+    // Assembling the voxel grids is the only real main-thread cost: one 37³ grid per frame (~0.5 ms).
+    if (this.pending) {
+      // a slice budget per frame: whole chunk grids cost ~0.5-1.2 ms each, so they are split by z-slab
+      const pd = this.pending;
+      const ta = performance.now();
+      while (pd.cys.length && performance.now() - ta < ASSEMBLE_BUDGET_MS) {
+        if (!pd.cur) pd.cur = { cy: pd.cys[0], grid: this.gridPool.pop() ?? new Int16Array(P3), k: 0 };
+        const k1 = Math.min(P, pd.cur.k + 6);
+        assembleSlab(this.world.store, pd.t.tx, pd.cur.cy, pd.t.tz, pd.cur.grid, pd.cur.k, k1);
+        pd.cur.k = k1;
+        if (k1 >= P) {
+          pd.grids.push({ cy: pd.cur.cy, grid: pd.cur.grid });
+          pd.cys.shift();
+          pd.cur = null;
+        }
+      }
+      const ms = performance.now() - ta;
+      this.stats.assembleMs = ms;
+      this.stats.worstAssembleMs = Math.max(this.stats.worstAssembleMs, ms);
+      if (pd.cys.length) return;
+      this.pending = null;
+      this.send(pd.t, pd.grids);
+      return;
+    }
+    if (this.inFlight >= MAX_IN_FLIGHT || this.editT >= 0) return;
+    let best: Tile | null = null, bestD = Infinity;
+    for (const t of this.tiles.values()) {
+      if (t.inFlight || t.have >= t.want && t.have >= 0) continue;
+      if (t.used !== this.frame) continue;
+      const cx = (t.tx + 0.5) * TILE, cz = (t.tz + 0.5) * TILE;
+      let d = Infinity;
+      for (const p of this.boxPts) d = Math.min(d, Math.hypot(p.x - cx, p.z - cz));
+      if (t.have >= 0) d -= 1000; // stale tiles the pilgrims stand on come first
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    if (!best) return;
+    best.inFlight = true;
+    this.inFlight++;
+    this.bakeStart.set(tkey(best.tx, best.tz), performance.now());
+    const cys = this.columnChunks(best.tx, best.tz);
+    if (cys) this.pending = { t: best, cys, grids: [], cur: null };
+    else this.send(best, null); // no voxels here on the main thread: the worker generates them
+  }
+
+  private send(t: Tile, grids: { cy: number; grid: Int16Array }[] | null): void {
+    this.worker.postMessage({ type: 'bake', tx: t.tx, tz: t.tz, gen: t.want, debug: this.debugWanted, grids }, grids ? grids.map((g) => g.grid.buffer) : []);
+  }
+
+  /** The chunk rows of a loaded column that can hold its surface (null: column not loaded). */
+  private columnChunks(cx: number, cz: number): number[] | null {
+    const st = this.world.store;
+    const hm = st.hmaps.get(colKey(cx, cz));
+    if (!hm) return null;
+    let hmin = Infinity, hmax = -Infinity;
+    for (let i = 0; i < P * P; i++) {
+      if (hm[i] < hmin) hmin = hm[i];
+      if (hm[i] > hmax) hmax = hm[i];
+    }
+    const cys = new Set<number>();
+    for (let cy = Math.floor((hmin - CRAG_AMP - 3) / CHUNK); cy <= Math.floor((hmax + CRAG_AMP + 3) / CHUNK); cy++) cys.add(cy);
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const s = st.editedCols.get(colKey(cx + dx, cz + dz));
+        if (s) for (const cy of s) cys.add(cy);
+      }
+    return [...cys].sort((a, b) => a - b);
+  }
+
+  private collect(): void {
+    // add at most 1 tile per frame (addTile links neighbours: cheap, but keep frames flat)
+    let n = 0;
+    while (this.results.length && n < 1) {
+      const r = this.results.shift()!;
+      if (r.type !== 'tile') continue;
+      if (r.back) for (const g of r.back) if (this.gridPool.length < 8) this.gridPool.push(g);
+      n++;
+      this.inFlight--;
+      const k = tkey(r.tx, r.tz);
+      const t = this.tiles.get(k);
+      if (r.error) console.warn('nav tile', k, r.error);
+      const ms = r.msMesh + r.msBake;
+      this.stats.tiles++;
+      this.stats.workerMs = ms;
+      this.stats.worstWorkerMs = Math.max(this.stats.worstWorkerMs, ms);
+      if (!t) continue;
+      t.inFlight = false;
+      const ta = performance.now();
+      if (t.ref) {
+        this.navMesh!.removeTile(t.ref);
+        t.ref = 0;
+      }
+      if (r.data && r.data.length) {
+        const arr = new UnsignedCharArray();
+        arr.copy(r.data);
+        const res = this.navMesh!.addTile(arr, Detour.DT_TILE_FREE_DATA, 0);
+        if (statusFailed(res.status)) {
+          console.warn('addTile failed', k, res.status);
+          arr.destroy();
+        } else t.ref = res.tileRef;
+        // the wrapper's array object is released by Detour (DT_TILE_FREE_DATA) with the tile
+      }
+      this.stats.addMs = performance.now() - ta;
+      this.stats.worstAddMs = Math.max(this.stats.worstAddMs, this.stats.addMs);
+      t.polys = r.polys;
+      t.debug = r.debug;
+      t.have = r.gen;
+      this.bakeCount++;
+      this.lastBakeMs = performance.now() - (this.bakeStart.get(k) ?? performance.now());
+      this.version++;
+      for (const l of this.listeners) l(r.tx, r.tz);
+    }
+  }
+
+  /** Forget far tiles when there are too many (Detour has room for MAX_TILES). */
+  private evict(): void {
+    if (this.tiles.size < MAX_TILES - 64 || this.frame % 60) return;
+    const b = this.box;
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const list = [...this.tiles.values()].filter((t) => !t.inFlight && t.used !== this.frame);
+    list.sort((a, c) => Math.hypot(c.tx * TILE - cx, c.tz * TILE - cz) - Math.hypot(a.tx * TILE - cx, a.tz * TILE - cz));
+    for (const t of list.slice(0, 128)) {
+      if (t.ref) this.navMesh!.removeTile(t.ref);
+      this.tiles.delete(tkey(t.tx, t.tz));
+    }
+    this.version++;
+  }
+
+  private ext = { x: 2, y: 4, z: 2 };
+  private extEnd = { x: 6, y: 12, z: 6 };
+
+  /** Nearest navmesh point within (6, 12, 6) m, or null (NavigationServer3D.map_get_closest_point). */
+  closestPoint(p: THREE.Vector3, out = new THREE.Vector3(), ext = this.extEnd): THREE.Vector3 | null {
+    if (!this.query) return null;
+    const r = this.query.findNearestPoly(p, { halfExtents: ext });
+    if (!r.success || !r.nearestRef) return null;
+    return out.set(r.nearestPoint.x, r.nearestPoint.y, r.nearestPoint.z);
+  }
+
+  /**
+   * Straight path from `from` to `to` into `out` (reused Vector3s). Like a NavigationAgent3D path: when the
+   * target can't be reached the path ends at the closest reachable point (Detour partial path).
+   */
+  findPath(from: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3[], reach = 1.2): PathResult {
+    const res: PathResult = { ok: false, reachable: false, final: from.clone() };
+    out.length = 0;
+    const q = this.query;
+    if (!q) return res;
+    const s = q.findNearestPoly(from, { halfExtents: this.ext });
+    if (!s.success || !s.nearestRef) return res;
+    const e = q.findNearestPoly(to, { halfExtents: this.extEnd });
+    let endRef = e.success ? e.nearestRef : 0;
+    let endPos = e.success && endRef ? e.nearestPoint : to;
+    if (!endRef) {
+      // goal outside the baked area: head for the reachable point closest to it
+      endRef = s.nearestRef;
+      endPos = s.nearestPoint;
+    }
+    const fp = q.findPath(s.nearestRef, endRef, s.nearestPoint, endPos, { maxPathPolys: 1024 });
+    if (!fp.success || fp.polys.size <= 0) {
+      fp.polys.destroy();
+      return res;
+    }
+    let goal = endPos;
+    const last = fp.polys.get(fp.polys.size - 1);
+    if (last !== endRef || !e.success || !e.nearestRef) {
+      const c = q.closestPointOnPoly(last, to);
+      if (c.success) goal = c.closestPoint;
+    }
+    const sp = q.findStraightPath(s.nearestPoint, goal, fp.polys, { maxStraightPathPoints: 256 });
+    fp.polys.destroy();
+    if (sp.success) {
+      for (let i = 0; i < sp.straightPathCount; i++) out.push(new THREE.Vector3(sp.straightPath.get(i * 3), sp.straightPath.get(i * 3 + 1), sp.straightPath.get(i * 3 + 2)));
+    }
+    sp.straightPath.destroy();
+    sp.straightPathFlags.destroy();
+    sp.straightPathRefs.destroy();
+    if (!out.length) return res;
+    res.ok = true;
+    res.final.copy(out[out.length - 1]);
+    const f = res.final;
+    res.reachable = Math.hypot(f.x - to.x, f.z - to.z) <= reach && Math.abs(f.y - to.y) < 2.5;
+    return res;
+  }
+
+  dispose(): void {
+    this.worker.terminate();
+    this.query?.destroy();
+    this.navMesh?.destroy();
+  }
+}
