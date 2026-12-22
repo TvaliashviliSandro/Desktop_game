@@ -46,9 +46,17 @@ func _report() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var t0 := Time.get_ticks_usec()
 	var f0 := Engine.get_process_frames()
-	await get_tree().create_timer(10.0).timeout
+	var proc := 0.0
+	var phys := 0.0
+	var n := 0
+	var end := Time.get_ticks_msec() + 10000
+	while Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		proc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		n += 1
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / maxf(1.0, Engine.get_process_frames() - f0)
-	print("FPS REPORT: %.1f ms per frame (%.0f fps)" % [ms, 1000.0 / ms])
+	print("FPS REPORT: %.1f ms per frame (%.0f fps); scripts %.2f ms, physics %.2f ms per frame" % [ms, 1000.0 / ms, proc / maxf(n, 1), phys / maxf(n, 1)])
 
 
 ## Phones: the back button opens/closes the pause menu (instead of quitting), and the game pauses itself

@@ -68,6 +68,13 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22 ~00:20 UTC: hourly check-in: phone CPU budget
+- --mobile --fps-report (headless, bot playing): whole main-thread frame 3.6 ms here. A mid-range phone CPU is
+  roughly 3-5x slower -> ~11-18 ms, inside the 33 ms budget at 30 fps. (Performance TIME_PROCESS read 14.5 ms,
+  which can't be per-frame here; don't trust that monitor in fixed-fps headless runs.) GPU cost unknown until
+  the user's phone test.
+- Waiting for the user's phone feedback; keep check-ins short until then (user mentioned usage is high).
+
 ### 2026-12-22 ~00:10 UTC: hourly check-in (phone): Play bundle pipeline
 - tools/build_aab.sh: Gradle build (android/ from android_source.zip, gitignored) -> build/android/Hushward.aab
   (80 MB, arm64, voxel engine inside). Signed with the DEBUG key unless HUSHWARD_KEYSTORE/_KEY_ALIAS/_KEY_PASS
