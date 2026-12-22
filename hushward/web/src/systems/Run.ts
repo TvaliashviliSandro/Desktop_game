@@ -251,24 +251,62 @@ export class Run implements System {
   private pollBeacon(): void {
     const pb = this.pendingBeacon;
     if (!pb) return;
-    const nav = navOf(this.game) as { path(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3[], reach: number): { reachable: boolean }; coverComplete(): boolean };
+    const nav = navOf(this.game) as {
+      path(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3[], reach: number): { reachable: boolean }; coverComplete(): boolean;
+      reachableInBox?(a: THREE.Vector3, b: THREE.Vector3, pts: THREE.Vector3[], reach: number): boolean;
+      reachableSpots?(from: THREE.Vector3): THREE.Vector3[];
+    };
     const waited = performance.now() - pb.t0;
     if (!nav.coverComplete() && waited < 12000) return;
     const from = groupOf(this.game).length ? this.centroid().clone() : this.spawn.clone();
     const out: THREE.Vector3[] = [];
     let pick: THREE.Vector3 | null = null;
+    // the box the navmesh will have once this beacon is the goal: the pilgrims, their guide lanterns, the beacon
+    const ps0 = pilgrimsOf(this.game) as unknown as { alive?(): { position: THREE.Vector3 }[] } | undefined;
+    const pts = [...(ps0?.alive?.() ?? []).map((p) => p.position), ...((guidesOf(this.game) as { lanterns?: THREE.Vector3[] } | undefined)?.lanterns ?? [])];
     for (const c of [...pb.cands].sort((a, b) => a.score - b.score)) {
-      if (nav.path(from, c.p, out, 2.5).reachable) {
+      if (nav.reachableInBox ? nav.reachableInBox(from, c.p, pts, 2.5) : nav.path(from, c.p, out, 2.5).reachable) {
         pick = c.p;
         break;
       }
     }
+    if (!pick && nav.reachableInBox && nav.reachableSpots) pick = this.reachableSite(pb, from, pts, nav as Required<typeof nav>);
     const ps = pilgrimsOf(this.game) as unknown as { extraCover?: THREE.Vector3[] } | undefined;
     if (ps?.extraCover) ps.extraCover.length = 0;
     this.pendingBeacon = null;
-    console.info(`BEACON ${this.list.length}: ${pick ? 'reachable site' : 'no reachable candidate, old choice'} after ${(waited / 1000).toFixed(1)} s`);
+    console.info(`BEACON ${this.list.length}: ${pick ? 'reachable site' : 'no reachable candidate, old choice'} after ${(waited / 1000).toFixed(1)} s (${(performance.now() - pb.t0 - waited).toFixed(1)} ms to choose)`);
     this.finishBeacon(pb.from, (pick ?? pb.best).clone());
     pb.then();
+  }
+
+  /** None of Godot's 14 candidates can be walked to (the PC version then leaves the group under a step
+   *  until the player builds a way): pick the best-scoring walkable spot in the same area instead, scored
+   *  like the candidates (first cairn: about 8 m above the camp on level ground; later: as high as possible).
+   *  No rng draws, so every later choice stays Godot's. */
+  private reachableSite(
+    pb: { from: THREE.Vector3; cands: { p: THREE.Vector3; score: number }[] },
+    from: THREE.Vector3, pts: THREE.Vector3[],
+    nav: { reachableInBox(a: THREE.Vector3, b: THREE.Vector3, pts: THREE.Vector3[], reach: number): boolean; reachableSpots(from: THREE.Vector3): THREE.Vector3[] },
+  ): THREE.Vector3 | null {
+    const w = this.game.world, idx = this.list.length;
+    let gx = 0, gz = 0;
+    for (const c of pb.cands) { gx += c.p.x; gz += c.p.z; }
+    gx /= pb.cands.length; gz /= pb.cands.length;
+    const spacing = Math.hypot(gx - pb.from.x, gz - pb.from.z);
+    const wantY = idx === 0 ? pb.from.y + 8 : Infinity;
+    const spots: { p: THREE.Vector3; score: number }[] = [];
+    for (const s of nav.reachableSpots(from)) {
+      const dg = Math.hypot(s.x - gx, s.z - gz), df = Math.hypot(s.x - pb.from.x, s.z - pb.from.z);
+      // the first cairn may come closer (a camp in a hollow still gets a walkable first goal)
+      if (dg > (idx === 0 ? 60 : 34) || df < (idx === 0 ? Math.min(25, spacing * 0.55) : spacing * 0.55) || s.y < this.game.hushLevel + 6) continue;
+      const y = w.groundHeight(s.x, s.z);
+      if (Math.abs(y - s.y) > 1.5) continue; // under an overhang / on a bridge: not a beacon site
+      const flat = Math.abs(w.groundHeight(s.x + 3, s.z) - y) + Math.abs(w.groundHeight(s.x, s.z + 3) - y);
+      spots.push({ p: new THREE.Vector3(s.x, y, s.z), score: (wantY === Infinity ? -y : Math.abs(y - wantY)) + flat * 3 + dg * 0.05 });
+    }
+    spots.sort((a, b) => a.score - b.score);
+    for (const s of spots.slice(0, 12)) if (nav.reachableInBox(from, s.p, pts, 2.5)) return s.p;
+    return null;
   }
 
   private finishBeacon(from: THREE.Vector3, best: THREE.Vector3): void {
