@@ -20,6 +20,9 @@ export interface Quality {
   maxUploadsPerFrame: number;
   workers: number;
   targetFps: number;
+  /** lower/raise the render resolution to hold targetFps (phones) */
+  adaptiveResolution: boolean;
+  minRenderScale: number;
 }
 
 export function isTouchDevice(): boolean {
@@ -31,6 +34,9 @@ export function detectQuality(): Quality {
   // ?scale=0.5 renders at a lower resolution (also handy for profiling under software GL)
   const sc = Number(new URLSearchParams(location.search).get('scale'));
   if (sc > 0) q0.renderScale = Math.min(1, sc);
+  const ad = new URLSearchParams(location.search).get('adaptive');
+  if (ad !== null) q0.adaptiveResolution = ad !== '0';
+  if (sc > 0 && ad === null) q0.adaptiveResolution = false;
   return q0;
 }
 
@@ -43,11 +49,13 @@ function detectBase(): Quality {
       level, maxPixelRatio: 1.5, renderScale: 1, antialias: false, shadows: false, shadowMapSize: 0,
       viewDistance: 360, lodFactor: 1.5, maxLevel: 3, streamBudgetMs: 3, maxUploadsPerFrame: 3,
       workers: Math.max(2, Math.min(3, cores - 1)), targetFps: 60,
+      adaptiveResolution: true, minRenderScale: 0.6,
     };
   }
   return {
     level, maxPixelRatio: 2, renderScale: 1, antialias: true, shadows: true, shadowMapSize: 2048,
     viewDistance: 700, lodFactor: 1.75, maxLevel: 4, streamBudgetMs: 4, maxUploadsPerFrame: 6,
     workers: Math.max(2, Math.min(4, cores - 1)), targetFps: 60,
+    adaptiveResolution: false, minRenderScale: 0.75,
   };
 }

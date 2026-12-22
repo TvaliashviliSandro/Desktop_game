@@ -85,6 +85,14 @@ export class Renderer {
     this.scene.add(this.hush.mesh);
   }
 
+  /** current dynamic resolution factor (1 = quality.renderScale) */
+  dynScale = 1;
+
+  setDynamicScale(f: number): void {
+    this.dynScale = f;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.quality.maxPixelRatio) * this.quality.renderScale * f);
+  }
+
   resize(w: number, h: number): void {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);

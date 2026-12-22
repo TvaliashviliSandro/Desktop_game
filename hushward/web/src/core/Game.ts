@@ -63,6 +63,8 @@ export class Game {
   private acc = 0;
   private lastT = 0;
   private raf = 0;
+  private frameEma = 16.7;
+  private scaleT = 0;
   /** test/debug autopilot: fly the focus toward -Z at this many m/s */
   autopilot = 0;
 
@@ -181,7 +183,24 @@ export class Game {
       if (near) void this.onWorldReady();
     }
     this.profiler.push({ t: t0, dt: dtMs, js: performance.now() - t0, stream });
+    if (this.ready && this.quality.adaptiveResolution) this.adaptResolution(dtMs);
   };
+
+  /** Dynamic resolution (phones): hold the target frame rate by trading pixels, a step every 1.5 s. */
+  private adaptResolution(dtMs: number): void {
+    if (dtMs > 250) return; // tab was hidden / paused
+    this.frameEma += (dtMs - this.frameEma) * 0.05;
+    this.scaleT += dtMs;
+    if (this.scaleT < 1500) return;
+    this.scaleT = 0;
+    const target = 1000 / this.quality.targetFps;
+    const r = this.renderer;
+    if (this.frameEma > target * 1.3 && r.dynScale > this.quality.minRenderScale) {
+      r.setDynamicScale(Math.max(this.quality.minRenderScale, r.dynScale * 0.9));
+    } else if (this.frameEma < target * 1.08 && r.dynScale < 1) {
+      r.setDynamicScale(Math.min(1, r.dynScale * 1.05));
+    }
+  }
 
   dispose(): void {
     cancelAnimationFrame(this.raf);

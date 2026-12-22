@@ -165,7 +165,7 @@ export class UI {
       this.debug.textContent =
         `${s.fps} fps · main ${s.jsAvg.toFixed(1)}/${s.jsMax.toFixed(1)} ms · stream ${s.streamMax.toFixed(1)} ms\n` +
         `workers ${st.pool.size} · queue ${st.queueLength} · jobs ${st.pool.jobsDone} · avg ${(st.pool.workerMs / Math.max(1, st.pool.jobsDone)).toFixed(0)} ms\n` +
-        `cols ${st.nodes.size} · meshes ${st.visibleMeshes()} · draws ${info.render.calls} · tris ${(info.render.triangles / 1000).toFixed(0)}k · ${this.game.quality.level}`;
+        `cols ${st.nodes.size} · meshes ${st.visibleMeshes()} · draws ${info.render.calls} · tris ${(info.render.triangles / 1000).toFixed(0)}k · ${this.game.quality.level} · res ${(this.game.renderer.dynScale * 100).toFixed(0)}%`;
     }
   }
 }
