@@ -12,6 +12,7 @@ import recastWasm from '@recast-navigation/wasm/wasm';
 import { CHUNK, CRAG_AMP, MISSING, P, P3, PAD, SDF_Q_INV, chunkKey, quant } from '../world/constants';
 import { TerrainGenerator } from '../world/generator';
 import { meshSurfaceNets } from '../world/surfaceNets';
+import { VoxelStore } from '../world/VoxelStore';
 import { NAV, TILE, type NavReply, type NavRequest, type TileDebug } from './protocol';
 
 let gen: TerrainGenerator | null = null;
@@ -21,6 +22,9 @@ let rcConfig: ReturnType<typeof buildTiledNavMeshRcConfig>['config'] | null = nu
 let ready: Promise<void> | null = null;
 
 const fgrid = new Float32Array(P3);
+const qgrid = new Int16Array(P3);
+/** copies of the level-0 columns the main thread has loaded (edits included): no generator work there */
+const mirror = new VoxelStore();
 const hcol = new Float32Array(P * P);
 
 function post(r: NavReply, transfer: Transferable[] = []): void {
@@ -52,7 +56,7 @@ async function setup(seed: number): Promise<void> {
 }
 
 /** The column's surface as world-space triangles (Surface Nets with a one-cell overlap ring). */
-function meshColumn(cx: number, cz: number, grids: { cy: number; grid: Int16Array }[] | null): { pos: Float32Array; idx: Int32Array } {
+function meshColumn(cx: number, cz: number): { pos: Float32Array; idx: Int32Array } {
   const g = gen!;
   const X0 = cx * CHUNK, Z0 = cz * CHUNK;
   // generated heights over the padded column
@@ -65,21 +69,18 @@ function meshColumn(cx: number, cz: number, grids: { cy: number; grid: Int16Arra
       if (h > hmax) hmax = h;
     }
   const cys = new Set<number>();
-  const given = new Map<number, Int16Array>();
-  if (grids) for (const gr of grids) { cys.add(gr.cy); given.set(gr.cy, gr.grid); }
-  else {
-    for (let cy = Math.floor((hmin - CRAG_AMP - 3) / CHUNK); cy <= Math.floor((hmax + CRAG_AMP + 3) / CHUNK); cy++) cys.add(cy);
-    // edited chunks in this column or touching its padding
-    for (const k of overrides.keys()) {
-      const [ox, oy, oz] = k.split(',').map(Number);
-      if (Math.abs(ox - cx) <= 1 && Math.abs(oz - cz) <= 1) cys.add(oy);
-    }
+  for (let cy = Math.floor((hmin - CRAG_AMP - 3) / CHUNK); cy <= Math.floor((hmax + CRAG_AMP + 3) / CHUNK); cy++) cys.add(cy);
+  // edited chunks in this column or touching its padding
+  for (const k of overrides.keys()) {
+    const [ox, oy, oz] = k.split(',').map(Number);
+    if (Math.abs(ox - cx) <= 1 && Math.abs(oz - cz) <= 1) cys.add(oy);
   }
+  const mirrored = mirror.isColumnLoaded(cx, cz);
   const parts: { p: Float32Array; i: Uint16Array | Uint32Array; n: number }[] = [];
   let nv = 0, ni = 0;
   for (const cy of [...cys].sort((a, b) => a - b)) {
     const Y0 = cy * CHUNK;
-    const q = given.get(cy);
+    const q = mirrored ? mirror.assemble(cx, cy, cz, qgrid) : null;
     for (let k = 0; k < P; k++)
       for (let i = 0; i < P; i++) {
         const wx = X0 + i - PAD, wz = Z0 + k - PAD;
@@ -169,18 +170,15 @@ function debugFrom(pm: RecastPolyMesh): TileDebug {
   return { fill, rim, edges: new Float32Array(edges) };
 }
 
-function bake(tx: number, tz: number, genN: number, wantDebug: boolean, grids: { cy: number; grid: Int16Array }[] | null): void {
+function bake(tx: number, tz: number, genN: number, wantDebug: boolean): void {
   const t0 = performance.now();
-  const { pos, idx } = meshColumn(tx, tz, grids);
+  const { pos, idx } = meshColumn(tx, tz);
   const t1 = performance.now();
   const reply = (data: Uint8Array | null, polys: number, debug: TileDebug | null, error?: string): void => {
     const tr: Transferable[] = [];
     if (data) tr.push(data.buffer);
     if (debug) tr.push(debug.fill.buffer, debug.rim.buffer, debug.edges.buffer);
-    // hand the voxel grid buffers back for reuse (no 100 KB allocations per chunk on the main thread)
-    const back = grids ? grids.map((g) => g.grid) : [];
-    for (const b of back) tr.push(b.buffer);
-    post({ type: 'tile', tx, tz, gen: genN, data, polys, tris: idx.length / 3, msMesh: t1 - t0, msBake: performance.now() - t1, debug, error, back }, tr);
+    post({ type: 'tile', tx, tz, gen: genN, data, polys, tris: idx.length / 3, msMesh: t1 - t0, msBake: performance.now() - t1, debug, error }, tr);
   };
   if (idx.length === 0) return reply(null, 0, null);
   let ymin = Infinity, ymax = -Infinity;
@@ -225,7 +223,7 @@ function freeAll(it: { heightfield?: unknown; compactHeightfield?: unknown; cont
   if (it.polyMeshDetail) freePolyMeshDetail(it.polyMeshDetail as never);
 }
 
-self.onmessage = async (e: MessageEvent<NavRequest & { grids?: { cy: number; grid: Int16Array }[] }>) => {
+self.onmessage = async (e: MessageEvent<NavRequest>) => {
   const m = e.data;
   if (m.type === 'init') {
     ready = setup(m.seed);
@@ -234,9 +232,14 @@ self.onmessage = async (e: MessageEvent<NavRequest & { grids?: { cy: number; gri
   await ready;
   if (m.type === 'edits') {
     for (const c of m.chunks) overrides.set(chunkKey(c.cx, c.cy, c.cz), c.data);
+  } else if (m.type === 'column') {
+    if (mirror.isColumnLoaded(m.cx, m.cz)) mirror.removeColumn(m.cx, m.cz);
+    mirror.addColumn(m.cx, m.cz, m.hmap, m.chunks);
+  } else if (m.type === 'drop') {
+    for (const c of m.cols) mirror.removeColumn(c.cx, c.cz);
   } else if (m.type === 'bake') {
     try {
-      bake(m.tx, m.tz, m.gen, m.debug, m.grids ?? null);
+      bake(m.tx, m.tz, m.gen, m.debug);
     } catch (err) {
       post({ type: 'tile', tx: m.tx, tz: m.tz, gen: m.gen, data: null, polys: 0, tris: 0, msMesh: 0, msBake: 0, debug: null, error: String(err) });
     }

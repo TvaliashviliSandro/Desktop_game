@@ -241,6 +241,12 @@ export class PilgrimRenderer {
 
   constructor() {
     const cloth = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
+    // pilgrim.gd cloth: rim 0.4, rim_tint 0.25 — a lit edge keeps dark robes and hoods readable at night
+    cloth.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float rimF = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
+        totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(0.55, 0.6, 0.75), 0.35) * (0.05 + rimF * 0.5);`);
+    };
     const dark = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.02, 0.02, 0.03, THREE.SRGBColorSpace), roughness: 1 });
     const boots = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.12, 0.1, 0.09, THREE.SRGBColorSpace), roughness: 0.9 });
     const wood = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.3, 0.2, 0.12, THREE.SRGBColorSpace), roughness: 0.85 });
@@ -320,6 +326,7 @@ export class PilgrimRenderer {
     const look = p.look % LOOKS.length;
     const a = p.anim;
     const pos = this.interp.lerpVectors(p.prevPosition, p.position, alpha);
+    p.renderPos.copy(pos);
     let sc = PilgrimRenderer.scaleOf(p);
     let squash = 1;
     if (p.state === PState.QUIETED) {

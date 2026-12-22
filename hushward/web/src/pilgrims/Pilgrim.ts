@@ -88,12 +88,18 @@ export class Pilgrim {
   stuck = false;
   /** "?" can't find a way, "!" refuses a path into the Hush */
   marker: '?' | '!' = '?';
+  /** contract name for the marker (UI reads it): "?" or "!" while stuck */
+  get mark(): string {
+    return this.marker;
+  }
   /** a lone pilgrim waiting on the mountainside (not part of the group until it passes) */
   stray = false;
   /** feet position (simulation) */
   readonly position = new THREE.Vector3();
   /** position at the previous fixed step (render interpolation) */
   readonly prevPosition = new THREE.Vector3();
+  /** interpolated position of the last rendered frame (camera follow: no fixed-step judder) */
+  readonly renderPos = new THREE.Vector3();
   readonly velocity = new THREE.Vector3();
   /** facing (body_pivot.rotation.y): the model looks down -Z */
   yaw = 0;
@@ -193,6 +199,7 @@ export class Pilgrim {
   place(p: THREE.Vector3): void {
     this.position.copy(p);
     this.prevPosition.copy(p);
+    this.renderPos.copy(p);
     this.lastProgressPos.copy(p);
     this.prevY = p.y;
   }

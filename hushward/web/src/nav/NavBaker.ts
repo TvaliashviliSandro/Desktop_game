@@ -17,8 +17,7 @@ import {
   type QueryFilter,
 } from '@recast-navigation/core';
 import recastWasm from '@recast-navigation/wasm/wasm';
-import { CHUNK, CRAG_AMP, P, P3, colKey } from '../world/constants';
-import { assembleSlab } from './assemble';
+import { CHUNK, EXACT_BAND, chunkKey, colKey } from '../world/constants';
 import type { World } from '../world/World';
 import type { EditBox } from '../world/TerrainEditor';
 import { TILE, type NavReply, type TileDebug } from './protocol';
@@ -29,8 +28,8 @@ export const MARGIN = 18;
 const EDIT_DEBOUNCE = 0.35;
 const MAX_IN_FLIGHT = 2;
 const MAX_TILES = 512;
-/** main-thread ms per frame for copying voxels into bake grids */
-const ASSEMBLE_BUDGET_MS = 0.6;
+/** main-thread ms per frame for mirroring voxel columns into the worker */
+const MIRROR_BUDGET_MS = 1.0;
 
 interface Tile {
   tx: number;
@@ -65,7 +64,7 @@ export class NavBaker {
   worstMainMs = 0;
   lastMainMs = 0;
   /** worker ms (mesh + bake) of the last tiles */
-  stats = { tiles: 0, workerMs: 0, worstWorkerMs: 0, assembleMs: 0, worstAssembleMs: 0, addMs: 0, worstAddMs: 0 };
+  stats = { tiles: 0, workerMs: 0, worstWorkerMs: 0, mirrorMs: 0, worstMirrorMs: 0, columnsSent: 0, addMs: 0, worstAddMs: 0 };
   /** ask the worker for the walk-view polygons with each tile (small) */
   debugWanted = true;
 
@@ -181,6 +180,7 @@ export class NavBaker {
     if (this.ready) this.request();
     this.phase('request', ta);
     this.evict();
+    if (this.frame % 120 === 0) this.dropColumns();
     const ms = performance.now() - t0;
     this.lastMainMs = ms;
     if (ms > this.worstMainMs) this.worstMainMs = ms;
@@ -216,76 +216,96 @@ export class NavBaker {
   }
 
   /** a tile whose voxel grids are being assembled, one chunk per frame */
-  private gridPool: Int16Array[] = [];
-  private pending: { t: Tile; cys: number[]; grids: { cy: number; grid: Int16Array }[]; cur: { cy: number; grid: Int16Array; k: number } | null } | null = null;
+  /** columns the worker holds a copy of, with the store's edit serial at the time they were sent */
+  private sentCols = new Map<string, number>();
+  /** the tile being prepared (its columns are being mirrored into the worker, a few per frame) */
+  private pending: Tile | null = null;
 
   private request(): void {
-    // Assembling the voxel grids is the only real main-thread cost: one 37³ grid per frame (~0.5 ms).
-    if (this.pending) {
-      // a slice budget per frame: whole chunk grids cost ~0.5-1.2 ms each, so they are split by z-slab
-      const pd = this.pending;
-      const ta = performance.now();
-      while (pd.cys.length && performance.now() - ta < ASSEMBLE_BUDGET_MS) {
-        if (!pd.cur) pd.cur = { cy: pd.cys[0], grid: this.gridPool.pop() ?? new Int16Array(P3), k: 0 };
-        const k1 = Math.min(P, pd.cur.k + 6);
-        assembleSlab(this.world.store, pd.t.tx, pd.cur.cy, pd.t.tz, pd.cur.grid, pd.cur.k, k1);
-        pd.cur.k = k1;
-        if (k1 >= P) {
-          pd.grids.push({ cy: pd.cur.cy, grid: pd.cur.grid });
-          pd.cys.shift();
-          pd.cur = null;
-        }
+    if (!this.pending) {
+      if (this.inFlight >= MAX_IN_FLIGHT || this.editT >= 0) return;
+      let best: Tile | null = null, bestD = Infinity;
+      for (const t of this.tiles.values()) {
+        if (t.inFlight || t.have >= t.want && t.have >= 0) continue;
+        if (t.used !== this.frame) continue;
+        const cx = (t.tx + 0.5) * TILE, cz = (t.tz + 0.5) * TILE;
+        let d = Infinity;
+        for (const p of this.boxPts) d = Math.min(d, Math.hypot(p.x - cx, p.z - cz));
+        if (t.have >= 0) d -= 1000; // stale tiles the pilgrims stand on come first
+        if (d < bestD) { bestD = d; best = t; }
       }
-      const ms = performance.now() - ta;
-      this.stats.assembleMs = ms;
-      this.stats.worstAssembleMs = Math.max(this.stats.worstAssembleMs, ms);
-      if (pd.cys.length) return;
-      this.pending = null;
-      this.send(pd.t, pd.grids);
-      return;
+      if (!best) return;
+      best.inFlight = true;
+      this.inFlight++;
+      this.bakeStart.set(tkey(best.tx, best.tz), performance.now());
+      this.pending = best;
     }
-    if (this.inFlight >= MAX_IN_FLIGHT || this.editT >= 0) return;
-    let best: Tile | null = null, bestD = Infinity;
-    for (const t of this.tiles.values()) {
-      if (t.inFlight || t.have >= t.want && t.have >= 0) continue;
-      if (t.used !== this.frame) continue;
-      const cx = (t.tx + 0.5) * TILE, cz = (t.tz + 0.5) * TILE;
-      let d = Infinity;
-      for (const p of this.boxPts) d = Math.min(d, Math.hypot(p.x - cx, p.z - cz));
-      if (t.have >= 0) d -= 1000; // stale tiles the pilgrims stand on come first
-      if (d < bestD) { bestD = d; best = t; }
-    }
-    if (!best) return;
-    best.inFlight = true;
-    this.inFlight++;
-    this.bakeStart.set(tkey(best.tx, best.tz), performance.now());
-    const cys = this.columnChunks(best.tx, best.tz);
-    if (cys) this.pending = { t: best, cys, grids: [], cur: null };
-    else this.send(best, null); // no voxels here on the main thread: the worker generates them
-  }
-
-  private send(t: Tile, grids: { cy: number; grid: Int16Array }[] | null): void {
-    this.worker.postMessage({ type: 'bake', tx: t.tx, tz: t.tz, gen: t.want, debug: this.debugWanted, grids }, grids ? grids.map((g) => g.grid.buffer) : []);
-  }
-
-  /** The chunk rows of a loaded column that can hold its surface (null: column not loaded). */
-  private columnChunks(cx: number, cz: number): number[] | null {
+    // Mirror the tile's column and its 8 neighbours (the padding reaches into them) into the worker:
+    // plain copies of chunk arrays the main thread already has (~20 µs per 64 KB chunk), within a budget.
+    const t = this.pending;
+    const ta = performance.now();
     const st = this.world.store;
-    const hm = st.hmaps.get(colKey(cx, cz));
-    if (!hm) return null;
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = t.tx + dx, cz = t.tz + dz;
+        const k = colKey(cx, cz);
+        if (!st.hmaps.has(k)) continue; // not loaded here: the worker generates it (+ edits)
+        const serial = st.colEditSerial.get(k) ?? 0;
+        if (this.sentCols.get(k) === serial) continue;
+        if (performance.now() - ta > MIRROR_BUDGET_MS) {
+          this.phaseMs(ta);
+          return; // more next frame
+        }
+        this.sendColumn(cx, cz, serial);
+      }
+    this.phaseMs(ta);
+    this.pending = null;
+    this.worker.postMessage({ type: 'bake', tx: t.tx, tz: t.tz, gen: t.want, debug: this.debugWanted });
+  }
+
+  private phaseMs(ta: number): void {
+    const ms = performance.now() - ta;
+    this.stats.mirrorMs = ms;
+    this.stats.worstMirrorMs = Math.max(this.stats.worstMirrorMs, ms);
+  }
+
+  private sendColumn(cx: number, cz: number, serial: number): void {
+    const st = this.world.store;
+    const k = colKey(cx, cz);
+    const chunks: { cy: number; data: Int16Array }[] = [];
+    const hm = st.hmaps.get(k)!;
     let hmin = Infinity, hmax = -Infinity;
-    for (let i = 0; i < P * P; i++) {
+    for (let i = 0; i < hm.length; i++) {
       if (hm[i] < hmin) hmin = hm[i];
       if (hm[i] > hmax) hmax = hm[i];
     }
-    const cys = new Set<number>();
-    for (let cy = Math.floor((hmin - CRAG_AMP - 3) / CHUNK); cy <= Math.floor((hmax + CRAG_AMP + 3) / CHUNK); cy++) cys.add(cy);
-    for (let dz = -1; dz <= 1; dz++)
-      for (let dx = -1; dx <= 1; dx++) {
-        const s = st.editedCols.get(colKey(cx + dx, cz + dz));
-        if (s) for (const cy of s) cys.add(cy);
-      }
-    return [...cys].sort((a, b) => a - b);
+    // every stored chunk row of this column (the store keeps the ones near the surface + edited ones)
+    const cy0 = Math.floor((hmin - EXACT_BAND - 4) / CHUNK), cy1 = Math.floor((hmax + EXACT_BAND + 4) / CHUNK);
+    const rows = new Set<number>();
+    for (let cy = cy0; cy <= cy1; cy++) rows.add(cy);
+    const ed = st.editedCols.get(k);
+    if (ed) for (const cy of ed) rows.add(cy);
+    for (const cy of rows) {
+      const d = st.chunks.get(chunkKey(cx, cy, cz));
+      if (d) chunks.push({ cy, data: d.slice() });
+    }
+    const h = hm.slice();
+    this.worker.postMessage({ type: 'column', cx, cz, hmap: h, chunks }, [h.buffer, ...chunks.map((c) => c.data.buffer)]);
+    this.sentCols.set(k, serial);
+    this.stats.columnsSent++;
+  }
+
+  /** Columns the main thread unloaded: the worker drops its copy too (edits stay in its overrides). */
+  private dropColumns(): void {
+    const st = this.world.store;
+    const gone: { cx: number; cz: number }[] = [];
+    for (const k of this.sentCols.keys()) {
+      if (st.hmaps.has(k)) continue;
+      const [cx, cz] = k.split(',').map(Number);
+      gone.push({ cx, cz });
+      this.sentCols.delete(k);
+    }
+    if (gone.length) this.worker.postMessage({ type: 'drop', cols: gone });
   }
 
   private collect(): void {
@@ -294,7 +314,6 @@ export class NavBaker {
     while (this.results.length && n < 1) {
       const r = this.results.shift()!;
       if (r.type !== 'tile') continue;
-      if (r.back) for (const g of r.back) if (this.gridPool.length < 8) this.gridPool.push(g);
       n++;
       this.inFlight--;
       const k = tkey(r.tx, r.tz);

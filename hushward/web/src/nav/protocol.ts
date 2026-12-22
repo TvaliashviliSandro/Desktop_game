@@ -29,6 +29,9 @@ export interface NavEditChunk {
 export type NavRequest =
   | { type: 'init'; seed: number }
   | { type: 'edits'; chunks: NavEditChunk[] }
+  /** a copy of a level-0 column the main thread has loaded (hmap: padded P×P heights) */
+  | { type: 'column'; cx: number; cz: number; hmap: Float32Array; chunks: { cy: number; data: Int16Array }[] }
+  | { type: 'drop'; cols: { cx: number; cz: number }[] }
   /** bake one tile; `gen` comes back with the result */
   | { type: 'bake'; tx: number; tz: number; gen: number; debug: boolean };
 
@@ -42,4 +45,4 @@ export interface TileDebug {
 
 export type NavReply =
   | { type: 'ready' }
-  | { type: 'tile'; tx: number; tz: number; gen: number; data: Uint8Array | null; polys: number; tris: number; msMesh: number; msBake: number; debug: TileDebug | null; error?: string; back?: Int16Array[] };
+  | { type: 'tile'; tx: number; tz: number; gen: number; data: Uint8Array | null; polys: number; tris: number; msMesh: number; msBake: number; debug: TileDebug | null; error?: string };

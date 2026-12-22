@@ -39,13 +39,6 @@ interface ExtGame {
   spendEcho?: (n: number) => boolean;
 }
 
-declare module '../core/Game' {
-  interface Game {
-    pilgrims: Pilgrims;
-    guides: Guides;
-    nav: NavBaker;
-  }
-}
 
 interface PerPilgrim {
   name: Label;
@@ -87,19 +80,21 @@ export class Pilgrims implements System {
   private tmp = new THREE.Vector3();
 
   constructor(readonly game: Game) {
-    game.pilgrims = this;
+    const g = game as unknown as { pilgrims: Pilgrims; nav: NavBaker; guides: Guides; walkView: WalkView };
+    g.pilgrims = this;
     const scene = game.renderer.scene;
     this.nav = new NavBaker(game.world, game.seed);
-    game.nav = this.nav;
+    g.nav = this.nav;
     this.lights = new LightPool(scene, game.quality.level === 'phone' ? 4 : 8);
     this.labels = new WorldLabels(game.ui.root, game.renderer.camera);
     this.trails = new Trails(game.renderer.mountainUniforms);
     this.footprints = new Footprints(game.world);
     this.guides = new Guides(game, this, this.labels);
-    game.guides = this.guides;
+    g.guides = this.guides;
     this.barks = new Barks(this, this.labels);
     this.rescue = new Rescue(game, this, this.labels);
     this.walkView = new WalkView(this.nav, game.events);
+    g.walkView = this.walkView; // the dock's Walk view button (UI port)
     scene.add(this.renderer.root, this.footprints.mesh, this.guides.root, this.rescue.root, this.walkView.root);
 
     const ev = game.events;
@@ -140,6 +135,20 @@ export class Pilgrims implements System {
     for (const p of this.list) {
       if (!p.alive || p.stray) continue;
       c.add(p.position);
+      n++;
+    }
+    return n ? c.divideScalar(n) : c.copy(this.game.spawn);
+  }
+
+  /** centroid of the interpolated (rendered) positions: what the camera follows, so it never judders
+   *  with the number of fixed steps per frame */
+  private rc = new THREE.Vector3();
+  renderCentroid(): THREE.Vector3 {
+    const c = this.rc.set(0, 0, 0);
+    let n = 0;
+    for (const p of this.list) {
+      if (!p.alive || p.stray) continue;
+      c.add(p.renderPos);
       n++;
     }
     return n ? c.divideScalar(n) : c.copy(this.game.spawn);
@@ -347,7 +356,7 @@ export class Pilgrims implements System {
     const rig = this.game.rig;
     this.followed = p;
     this.tappedT = 3.5;
-    rig.followTarget = () => (p.alive ? p.position : null);
+    rig.followTarget = () => (p.alive ? p.renderPos : null);
     rig.following = true;
     rig.distance = Math.min(rig.distance, 22);
     this.game.events.emit('camera:follow', { on: true });
@@ -357,7 +366,11 @@ export class Pilgrims implements System {
   // ------------------------------------------------------------------ System
 
   start(): void {
-    this.game.rig.groupCentroid = () => (this.count() > 0 ? this.centroid() : null);
+    this.game.rig.groupCentroid = () => (this.count() > 0 ? this.renderCentroid() : null);
+    // No rules port yet (B): the UI's stub state, or none. Stand in for it so a normal run still has
+    // pilgrims: the group waits at the camp, and walks uphill once the journey begins.
+    const st = this.ext.state as (RunStateLike & { isStub?: boolean }) | undefined;
+    if (!this.harness && (!st || st.isStub) && this.list.length === 0) this.harness = new TestHarness(this.game, this, true);
     this.harness?.start();
   }
 

@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import type { Game } from '../core/Game';
 import type { Label } from './Labels';
-import { assembleSlab } from '../nav/assemble';
 import { PState } from './Pilgrim';
 import type { Pilgrims } from './Pilgrims';
 
@@ -16,11 +15,14 @@ export class TestHarness {
   t = 0;
   firstMoveT = -1;
   firstMoveBakes = 0;
+  /** sim time the goal was set (the fan of candidate goals is baked first) */
+  goalT = -1;
   allArrivedT = -1;
   private label: Label | null = null;
   private start0 = new THREE.Vector3();
 
-  constructor(private game: Game, private mgr: Pilgrims) {
+  /** auto = stand-in for the missing rules port in a normal run: wait for the title screen's Begin */
+  constructor(private game: Game, private mgr: Pilgrims, readonly auto = false) {
     game.events.on('pilgrim:arrived', ({ p }) => this.arrived.add(p.name));
     game.events.on('pilgrim:lost', ({ p }) => this.lost.push(p.name));
     game.events.on('pilgrim:stuck', ({ stuck }) => stuck && this.stuckEvents++);
@@ -60,7 +62,11 @@ export class TestHarness {
     this.mgr.extraCover.length = 0;
     this.choosing = false;
     this.mgr.setGoal(this.goal);
+    this.start0.copy(this.mgr.centroid());
+    this.goalT = this.t;
     const g = this.game;
+    if (!this.auto) (g as unknown as { state?: { started: boolean; begin(): void } }).state?.begin(); // skip the title screen
+    if (this.auto) return;
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.3, 6, 8).translate(0, 3, 0), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.6 }));
     pillar.position.copy(this.goal);
     g.renderer.scene.add(pillar);
@@ -74,10 +80,12 @@ export class TestHarness {
   fixedUpdate(dt: number): void {
     this.t += dt;
     if (this.choosing) {
+      // bake the fan right away (even behind the title screen); send them once the journey begins
       this.waitT += dt;
-      if (this.mgr.nav.coverComplete() || this.waitT > 20) this.choose();
+      if ((this.mgr.nav.coverComplete() || this.waitT > 6) && (!this.auto || this.mgr.started)) this.choose();
       return;
     }
+    if (!this.mgr.goal) return; // (fixed steps can run before start())
     const c = this.mgr.centroid();
     if (this.firstMoveT < 0 && Math.hypot(c.x - this.start0.x, c.z - this.start0.z) > 1.0) {
       this.firstMoveT = this.t;
@@ -130,23 +138,13 @@ export class TestHarness {
       findPath60m: p ? med(() => this.mgr.nav.findPath(p.position, this.goal, out)) : -1,
       pilgrimStep: p ? med(() => p.fixedUpdate(1 / 60)) : -1,
       surfaceY: med(() => this.game.world.surfaceY(c.x, c.z, c.y + 0.8)),
-      slab6: (() => {
-        const t: number[] = [];
-        for (let i = 0; i < 300; i++) {
-          const t0 = performance.now();
-          assembleSlab(st, cx, cy, cz, buf, (i * 6) % 31, ((i * 6) % 31) + 6);
-          t.push(performance.now() - t0);
-        }
-        t.sort((a, b) => a - b);
-        return { p50: +t[150].toFixed(3), p99: +t[297].toFixed(3), max: +t[299].toFixed(3) };
-      })(),
     };
   }
 
   report(): object {
     const al = this.mgr.all();
     return {
-      t: +this.t.toFixed(1), firstMoveT: +this.firstMoveT.toFixed(2), firstMoveBakes: this.firstMoveBakes, allArrivedT: +this.allArrivedT.toFixed(1),
+      t: +this.t.toFixed(1), goalT: +this.goalT.toFixed(2), firstMoveT: +this.firstMoveT.toFixed(2), firstMoveBakes: this.firstMoveBakes, allArrivedT: +this.allArrivedT.toFixed(1),
       arrived: [...this.arrived], lost: this.lost, stuckEvents: this.stuckEvents,
       pilgrims: al.map((p) => ({ name: p.name, role: p.role, state: PState[p.state], stuck: p.stuck, marker: p.marker, d: +p.flatDistanceToTarget().toFixed(1), y: +p.position.y.toFixed(1), path: p.path.length, reach: p.pathReachable })),
       perf: this.mgr.perf, parts: this.mgr.parts, nav: { bakes: this.mgr.nav.bakeCount, tiles: this.mgr.nav.tiles.size, lastBakeMs: Math.round(this.mgr.nav.lastBakeMs), worstMainMs: +this.mgr.nav.worstMainMs.toFixed(2), phases: this.mgr.nav.phases, stats: this.mgr.nav.stats },
