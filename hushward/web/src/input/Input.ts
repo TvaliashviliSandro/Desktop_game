@@ -21,6 +21,9 @@ import type { EventBus } from '../core/EventBus';
 import { isBrush, ToolId, type Tools } from '../game/Tools';
 import type { World } from '../world/World';
 
+/** when the input happened (not when it was handled) */
+const evTime = (e: Event): number => (e.timeStamp > 0 && e.timeStamp <= performance.now() + 1 ? e.timeStamp : performance.now());
+
 interface Ptr { id: number; x: number; y: number; sx: number; sy: number; t0: number; type: string }
 type Multi = 'none' | 'pinch' | 'twist' | 'tilt';
 
@@ -126,7 +129,7 @@ export class Input {
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.pos(e);
     if (e.pointerType === 'mouse') {
-      this.ptrs.set(e.pointerId, { id: e.pointerId, ...p, sx: p.x, sy: p.y, t0: performance.now(), type: 'mouse' });
+      this.ptrs.set(e.pointerId, { id: e.pointerId, ...p, sx: p.x, sy: p.y, t0: evTime(e), type: 'mouse' });
       if (e.button === 2) this.orbiting = true;
       else if (e.button === 1) this.panning = true;
       else if (e.button === 0) {
@@ -139,7 +142,7 @@ export class Input {
     this.touchUsed = true;
     this.rig.hugGround = true;
     this.lastTouchT = performance.now();
-    this.ptrs.set(e.pointerId, { id: e.pointerId, ...p, sx: p.x, sy: p.y, t0: performance.now(), type: e.pointerType });
+    this.ptrs.set(e.pointerId, { id: e.pointerId, ...p, sx: p.x, sy: p.y, t0: evTime(e), type: e.pointerType });
     const t = this.touches();
     if (t.length === 1 && !this.gestureLock) {
       this.multiUsed = false;
@@ -191,12 +194,16 @@ export class Input {
       if (this.oneMode === 'brush') this.tools.pointer = { x: p.x, y: p.y - BRUSH_OFFSET };
       else if (this.oneMode === 'pending') {
         if (Math.hypot(p.x - ptr.sx, p.y - ptr.sy) > SLOP) {
+          this.trail.length = 0;
+          this.trail.push({ t: evTime(e), x: p.x, y: p.y });
           this.oneMode = 'pan'; // start from here: the slop itself is not applied (no jump)
           this.lastGesture = 'pan';
         }
       } else if (this.oneMode === 'pan') {
         this.raw.px += dx;
         this.raw.py += dy;
+        this.trail.push({ t: evTime(e), x: p.x, y: p.y });
+        if (this.trail.length > 12) this.trail.shift();
       }
       return;
     }
@@ -262,7 +269,7 @@ export class Input {
       else if (e.button === 0) {
         if (this.grab) this.grab = null;
         else this.tools.release();
-        if (ptr && !cancelled && this.isTap(ptr)) this.events.emit('input:tap', { x: ptr.x, y: ptr.y });
+        if (ptr && !cancelled && this.isTap(ptr, evTime(e))) this.events.emit('input:tap', { x: ptr.x, y: ptr.y });
       }
       return;
     }
@@ -277,13 +284,39 @@ export class Input {
       this.oneMode = 'none';
       this.multi = 'none';
       if (!wasLocked && mode === 'brush') this.tools.release();
+      if (!wasLocked && mode === 'pan') this.fling(evTime(e));
       this.tools.pointer = null;
-      if (ptr && !cancelled && !this.multiUsed && mode === 'pending' && this.isTap(ptr)) this.touchTap(ptr.x, ptr.y);
+      if (ptr && !cancelled && !this.multiUsed && mode === 'pending' && this.isTap(ptr, evTime(e))) this.touchTap(ptr.x, ptr.y, evTime(e));
     }
   }
 
-  private touchTap(x: number, y: number): void {
-    const now = performance.now();
+  /** Release of a one-finger pan: the glide starts at the finger's speed over its last ~100 ms (from the
+   *  events' timestamps), not at the per-frame filtered rate, which a frame without a touch event (a busy
+   *  phone, touch and display rates out of step) had just pulled toward zero. A finger that stopped before
+   *  lifting doesn't glide. */
+  private fling(tUp: number): void {
+    const tr = this.trail;
+    this.trail = [];
+    if (tr.length < 2) return;
+    const last = tr[tr.length - 1];
+    // how often this device delivers moves: a slow one (or a busy frame) spaces them out
+    const gap = (last.t - tr[0].t) / (tr.length - 1);
+    if (tUp - last.t > Math.max(100, gap * 1.6)) {
+      this.vel.px = this.vel.py = 0;
+      return;
+    }
+    let first = tr[0];
+    const win = Math.max(110, gap * 2.2);
+    for (const q of tr) if (last.t - q.t <= win) { first = q; break; }
+    const dt = (last.t - first.t) / 1000;
+    if (dt < 0.012) return; // too few samples: keep the filtered rate
+    this.vel.px = (last.x - first.x) / dt;
+    this.vel.py = (last.y - first.y) / dt;
+  }
+
+  private trail: { t: number; x: number; y: number }[] = [];
+
+  private touchTap(x: number, y: number, now: number): void {
     const dbl = now - this.lastTap.t < 320 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 40;
     this.lastTap = { t: dbl ? -1e9 : now, x, y };
     if (this.tools.moveMode) {
@@ -298,8 +331,10 @@ export class Input {
     this.tools.pointer = null;
   }
 
-  private isTap(p: Ptr): boolean {
-    return performance.now() - p.t0 < 320 && Math.hypot(p.x - p.sx, p.y - p.sy) < 12;
+  /** times are the events' own timestamps: a slow frame between finger-down and finger-up (a busy phone)
+   *  must not turn a tap into a hold, or split a double-tap */
+  private isTap(p: Ptr, now: number): boolean {
+    return now - p.t0 < 320 && Math.hypot(p.x - p.sx, p.y - p.sy) < 12;
   }
 
   private resetGesture(): void {

@@ -13,6 +13,8 @@ const lerpAngle = (a: number, b: number, t: number): number => {
   return a + d * t;
 };
 
+const LOOK_AHEAD = [0.1, 0.25, 0.45, 0.7, 1];
+
 export class CameraRig {
   // targets
   readonly focus = new THREE.Vector3();
@@ -113,10 +115,13 @@ export class CameraRig {
     const f = this.distance / before;
     if (f === 1 || this.following) return; // following: zoom around the group, keep following
     let ox = px - this.focus.x, oz = pz - this.focus.z;
-    const m = Math.hypot(ox, oz), cap = this.distS * 1.2;
+    // looking along the ground (low tilt) the pinch point's ray meets the plane far away: a small pinch
+    // would then throw the view tens of metres sideways. Toward the point only as much as the view looks down.
+    const m = Math.hypot(ox, oz), cap = this.distS * 0.6;
     if (m > cap) { ox *= cap / m; oz *= cap / m; }
-    this.focus.x += ox * (1 - f);
-    this.focus.z += oz * (1 - f);
+    const down = THREE.MathUtils.clamp((-this.pitchS - 0.15) / 0.35, 0, 1);
+    this.focus.x += ox * (1 - f) * down;
+    this.focus.z += oz * (1 - f) * down;
   }
 
   orbit(dx: number, dy: number): void {
@@ -192,10 +197,22 @@ export class CameraRig {
     const kY = 1 - Math.exp(-dt * (below ? 7.0 : this.following ? 3.0 : 4.0));
     this.focusS.y = yS + (this.focus.y - yS) * kY;
     if (this.focusS.y < this.focus.y - 4) this.focusS.y = this.focus.y - 4; // far behind (teleport): catch up
+    // a long glide (recentre, a jump, a fling) heads straight for the target: rise early over the ground
+    // between here and there, so the flight passes over ridges instead of popping up when it meets them
+    const gx = this.focus.x - this.focusS.x, gz = this.focus.z - this.focusS.z;
+    if (gx * gx + gz * gz > 9) {
+      let env = -Infinity;
+      for (const t of LOOK_AHEAD) env = Math.max(env, this.world.groundHeight(this.focusS.x + gx * t, this.focusS.z + gz * t));
+      env += 1.0;
+      if (env > this.focusS.y) this.focusS.y += (env - this.focusS.y) * (1 - Math.exp(-dt * 6));
+    }
     this.yawS = lerpAngle(this.yawS, this.yaw, kRot);
     this.pitchS += (this.pitch - this.pitchS) * kRot;
     this.distS += (this.distance - this.distS) * kZoom;
 
+    // the eased focus cuts corners (a recentre or a jump flies straight at the target): wherever that line
+    // runs through the mountain, ride up over it instead, so the view never ends up inside rock
+    for (let i = 0; i < 160 && this.world.sdf(this.focusS.x, this.focusS.y + 1.5, this.focusS.z) < 0.6; i++) this.focusS.y += 0.5;
     this.pivot.set(this.focusS.x, this.focusS.y + 1.5, this.focusS.z);
     // arm direction: (0, 0, 1) pitched around X, then yawed around Y (Godot pivot/tilt/arm)
     const dir = this.armDir(this.pitchAdj, this.tmp);
@@ -214,7 +231,7 @@ export class CameraRig {
     const tilting = this.hugGround && this.pitchAdj < 1.05 && this.pitchS - this.pitchAdj > this.minPitch;
     const armWant = len < this.distS && !tilting ? Math.max(0.3, len - 1.5) : this.distS;
     if (this.armS < 0) this.armS = armWant;
-    else this.armS += (armWant - this.armS) * (1 - Math.exp(-dt * (armWant < this.armS ? 10.0 : 3.0)));
+    else this.armS += (armWant - this.armS) * (1 - Math.exp(-dt * (armWant < this.armS ? 6.0 : 3.0)));
     if (this.armS > this.distS) this.armS = this.distS;
     for (let i = 0; i < 80 && this.armS > 0.3; i++) {
       const c = this.tmp2.copy(this.pivot).addScaledVector(dir, this.armS);
