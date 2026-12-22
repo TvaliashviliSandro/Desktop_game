@@ -193,16 +193,39 @@ function debugFrom(pm: RecastPolyMesh): TileDebug {
   return { fill, rim, edges: new Float32Array(edges) };
 }
 
+/** Centre of every polygon (Detour keeps the poly mesh's order): x, y, z per polygon. */
+function polyCenters(pm: RecastPolyMesh): Float32Array {
+  const nvp = pm.nvp(), np = pm.npolys();
+  const bmin = pm.bmin(), cs = pm.cs(), ch = pm.ch();
+  const out = new Float32Array(np * 3);
+  for (let p = 0; p < np; p++) {
+    let x = 0, y = 0, z = 0, n = 0;
+    for (let j = 0; j < nvp; j++) {
+      const v = pm.polys(p * nvp * 2 + j);
+      if (v === 0xffff) break;
+      x += pm.verts(v * 3);
+      y += pm.verts(v * 3 + 1);
+      z += pm.verts(v * 3 + 2);
+      n++;
+    }
+    out[p * 3] = bmin.x + (x / n) * cs;
+    out[p * 3 + 1] = bmin.y + (y / n + 1) * ch;
+    out[p * 3 + 2] = bmin.z + (z / n) * cs;
+  }
+  return out;
+}
+
 function bake(tx: number, tz: number, genN: number, wantDebug: boolean, obstacles: number[]): void {
   const t0 = performance.now();
   let { pos, idx } = meshColumn(tx, tz);
   if (obstacles.length) ({ pos, idx } = addBoxes(pos, idx, obstacles));
   const t1 = performance.now();
-  const reply = (data: Uint8Array | null, polys: number, debug: TileDebug | null, error?: string): void => {
+  const reply = (data: Uint8Array | null, polys: number, debug: TileDebug | null, error?: string, centers: Float32Array | null = null): void => {
     const tr: Transferable[] = [];
     if (data) tr.push(data.buffer);
+    if (centers) tr.push(centers.buffer);
     if (debug) tr.push(debug.fill.buffer, debug.rim.buffer, debug.edges.buffer);
-    post({ type: 'tile', tx, tz, gen: genN, data, polys, tris: idx.length / 3, msMesh: t1 - t0, msBake: performance.now() - t1, debug, error }, tr);
+    post({ type: 'tile', tx, tz, gen: genN, data, polys, tris: idx.length / 3, msMesh: t1 - t0, msBake: performance.now() - t1, debug, centers, error }, tr);
   };
   if (idx.length === 0) return reply(null, 0, null);
   let ymin = Infinity, ymax = -Infinity;
@@ -223,6 +246,7 @@ function bake(tx: number, tz: number, genN: number, wantDebug: boolean, obstacle
     const pm = r.intermediates.polyMesh;
     const npolys = pm ? pm.npolys() : 0;
     const debug = wantDebug && pm ? debugFrom(pm) : null;
+    const centers = pm ? polyCenters(pm) : null;
     // free the intermediates we kept for the debug view
     const it = r.intermediates;
     freeAll(it);
@@ -230,7 +254,7 @@ function bake(tx: number, tz: number, genN: number, wantDebug: boolean, obstacle
     if (!r.data) return reply(null, 0, debug);
     const bytes = r.data.toTypedArray().slice();
     r.data.destroy();
-    reply(bytes, npolys, debug);
+    reply(bytes, npolys, debug, undefined, centers);
   } finally {
     chunky.destroy();
     verts.destroy();
@@ -265,7 +289,7 @@ self.onmessage = async (e: MessageEvent<NavRequest>) => {
     try {
       bake(m.tx, m.tz, m.gen, m.debug, m.obstacles ?? []);
     } catch (err) {
-      post({ type: 'tile', tx: m.tx, tz: m.tz, gen: m.gen, data: null, polys: 0, tris: 0, msMesh: 0, msBake: 0, debug: null, error: String(err) });
+      post({ type: 'tile', tx: m.tx, tz: m.tz, gen: m.gen, data: null, polys: 0, tris: 0, msMesh: 0, msBake: 0, debug: null, centers: null, error: String(err) });
     }
   }
 };

@@ -13,8 +13,7 @@
 //   nav.onBaked(fn)          a tile was added/replaced (walk view, repaths)
 import * as THREE from 'three';
 import {
-  init as recastInit, NavMesh, NavMeshParams, NavMeshQuery, UnsignedCharArray, Detour, statusFailed,
-  type QueryFilter,
+  init as recastInit, NavMesh, NavMeshParams, NavMeshQuery, UnsignedCharArray, Detour, statusFailed, QueryFilter,
 } from '@recast-navigation/core';
 import recastWasm from '@recast-navigation/wasm/wasm';
 import { CHUNK, EXACT_BAND, chunkKey, colKey } from '../world/constants';
@@ -42,7 +41,13 @@ interface Tile {
   polys: number;
   debug: TileDebug | null;
   used: number;
+  /** polygon centres from the worker (x, y, z each) and whether each polygon is inside the bake box now */
+  centers: Float32Array | null;
+  inBox: Uint8Array | null;
 }
+
+/** Detour polygon flags: walkable, and walkable but outside Godot's bake box (paths never use those) */
+const FLAG_WALK = 1, FLAG_OUTSIDE = 2;
 
 export interface PathResult {
   ok: boolean;
@@ -75,8 +80,17 @@ export class NavBaker {
   private navMesh: NavMesh | null = null;
   private query: NavMeshQuery | null = null;
   private filter: QueryFilter | null = null;
+  /** every polygon, in or out of the box: for a pilgrim left outside it (the box is clamped to 180 m) */
+  private anyFilter: QueryFilter | null = null;
   private inFlight = 0;
   private box = { x0: 0, z0: 0, x1: 0, z1: 0, set: false };
+  /** nav_baker.gd _box: the sticky bake box (points + MARGIN, clamped, then grown 10 m; replaced only when the
+   *  needed box no longer fits). Godot's navmesh is exactly this box; here every tile it touches is baked, and
+   *  the polygons outside it are flagged off, so paths are the ones Godot finds: no 150 m detours around the
+   *  mountain through tiles that happen to be cached from earlier, which split the group and lead it away. */
+  readonly gbox = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, set: false };
+  /** tiles whose polygon flags must be brought in line with the box (a few per frame) */
+  private flagsDirty = new Set<Tile>();
   private boxPts: THREE.Vector3[] = [];
   private editT = -1;
   private dirtyChunks = new Set<string>();
@@ -108,6 +122,10 @@ export class NavBaker {
     this.navMesh = nm;
     this.query = new NavMeshQuery(nm, { maxNodes: 8192 });
     this.filter = this.query.defaultFilter;
+    this.filter.excludeFlags = FLAG_OUTSIDE;
+    this.anyFilter = new QueryFilter();
+    this.anyFilter.includeFlags = 0xffff;
+    this.anyFilter.excludeFlags = 0;
     this.ready = true;
   }
 
@@ -124,25 +142,44 @@ export class NavBaker {
       x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
       z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
     }
+    let y0 = Infinity, y1 = -Infinity;
+    for (const p of points) {
+      y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+    }
+    // nav_baker.gd cover(): grow by MARGIN, 12 m more below and above, clamp around the centre
     x0 -= MARGIN; z0 -= MARGIN; x1 += MARGIN; z1 += MARGIN;
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const hx = Math.min((x1 - x0) / 2, MAX_HALF_EXTENT), hz = Math.min((z1 - z0) / 2, MAX_HALF_EXTENT);
-    this.box = { x0: cx - hx, z0: cz - hz, x1: cx + hx, z1: cz + hz, set: true };
+    y0 -= MARGIN + 12; y1 += MARGIN + 12;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cy = (y0 + y1) / 2;
+    const hx = Math.min((x1 - x0) / 2, MAX_HALF_EXTENT), hz = Math.min((z1 - z0) / 2, MAX_HALF_EXTENT), hy = Math.min((y1 - y0) / 2, 70);
+    const g = this.gbox;
+    if (!(g.set && cx - hx >= g.x0 && cx + hx <= g.x1 && cz - hz >= g.z0 && cz + hz <= g.z1 && cy - hy >= g.y0 && cy + hy <= g.y1)) {
+      // only when the needed box is not already inside the current one: the new box, grown 10 m
+      Object.assign(g, { x0: cx - hx - 10, x1: cx + hx + 10, z0: cz - hz - 10, z1: cz + hz + 10, y0: cy - hy - 10, y1: cy + hy + 10, set: true });
+      for (const t of this.tiles.values()) if (t.ref) this.flagsDirty.add(t);
+      this.version++;
+    }
+    this.box = { x0: g.x0, z0: g.z0, x1: g.x1, z1: g.z1, set: true };
     this.boxPts = points;
     for (let tz = Math.floor(this.box.z0 / TILE); tz <= Math.floor(this.box.z1 / TILE); tz++)
       for (let tx = Math.floor(this.box.x0 / TILE); tx <= Math.floor(this.box.x1 / TILE); tx++) {
         const k = tkey(tx, tz);
         let t = this.tiles.get(k);
-        if (!t) this.tiles.set(k, (t = { tx, tz, want: 0, have: -1, inFlight: false, ref: 0, polys: 0, debug: null, used: 0 }));
+        if (!t) this.tiles.set(k, (t = { tx, tz, want: 0, have: -1, inFlight: false, ref: 0, polys: 0, debug: null, used: 0, centers: null, inBox: null }));
         t.used = this.frame;
       }
+  }
+
+  /** Forget the sticky box: the next cover() fits it to its points again (beacon candidates were covered
+   *  while one was chosen; keeping their wider box would let paths wander far around the mountain). */
+  resetBox(): void {
+    this.gbox.set = false;
   }
 
   /** Every tile of the current box is baked and up to date (no partial-coverage "stuck"). */
   coverComplete(): boolean {
     if (!this.box.set) return false;
     for (const t of this.tiles.values()) if (t.used === this.frame && (t.have < t.want || t.have < 0)) return false;
-    return true;
+    return this.flagsDirty.size === 0;
   }
 
   isTileBakedAt(x: number, z: number): boolean {
@@ -185,6 +222,9 @@ export class NavBaker {
     ta = performance.now();
     if (this.ready) this.request();
     this.phase('request', ta);
+    ta = performance.now();
+    if (this.ready) this.updateFlags(ta);
+    this.phase('flags', ta);
     this.evict();
     if (this.frame % 120 === 0) this.dropColumns();
     const ms = performance.now() - t0;
@@ -350,7 +390,14 @@ export class NavBaker {
         if (statusFailed(res.status)) {
           console.warn('addTile failed', k, res.status);
           arr.destroy();
-        } else t.ref = res.tileRef;
+        } else {
+          t.ref = res.tileRef;
+          // every polygon starts walkable (generator flags = 1): flag off the ones outside the box right away
+          t.centers = r.centers;
+          t.inBox = r.centers ? new Uint8Array(r.centers.length / 3).fill(1) : null;
+          this.flagsDirty.delete(t);
+          this.flagTile(t);
+        }
         // the wrapper's array object is released by Detour (DT_TILE_FREE_DATA) with the tile
       }
       this.stats.addMs = performance.now() - ta;
@@ -365,6 +412,38 @@ export class NavBaker {
     }
   }
 
+  /** Flag the polygons of dirty tiles in or out of the bake box, within ~1 ms a frame (setPolyFlags only for
+   *  the ones that change: tiles well inside or well outside the box cost a loop over their centres). */
+  private updateFlags(t0: number): void {
+    let changed = false;
+    for (const t of this.flagsDirty) {
+      this.flagsDirty.delete(t);
+      changed = this.flagTile(t) || changed;
+      if (performance.now() - t0 > 1.0) break;
+    }
+    if (changed) this.version++;
+  }
+
+  private flagTile(t: Tile): boolean {
+    const c = t.centers, inb = t.inBox;
+    if (!t.ref || !c || !inb) return false;
+    const nm = this.navMesh!;
+    const tile = nm.getTileByRef(t.ref);
+    if (!tile) return false;
+    const base = nm.getPolyRefBase(tile);
+    const g = this.gbox;
+    let changed = false;
+    for (let i = 0; i < inb.length; i++) {
+      const x = c[i * 3], y = c[i * 3 + 1], z = c[i * 3 + 2];
+      const want = x >= g.x0 && x <= g.x1 && z >= g.z0 && z <= g.z1 && y >= g.y0 && y <= g.y1 ? 1 : 0;
+      if (want === inb[i]) continue;
+      inb[i] = want;
+      nm.setPolyFlags(base + i, want ? FLAG_WALK : FLAG_OUTSIDE);
+      changed = true;
+    }
+    return changed;
+  }
+
   /** Forget far tiles when there are too many (Detour has room for MAX_TILES). */
   private evict(): void {
     if (this.tiles.size < MAX_TILES - 64 || this.frame % 60) return;
@@ -374,6 +453,7 @@ export class NavBaker {
     list.sort((a, c) => Math.hypot(c.tx * TILE - cx, c.tz * TILE - cz) - Math.hypot(a.tx * TILE - cx, a.tz * TILE - cz));
     for (const t of list.slice(0, 128)) {
       if (t.ref) this.navMesh!.removeTile(t.ref);
+      this.flagsDirty.delete(t);
       this.tiles.delete(tkey(t.tx, t.tz));
     }
     this.version++;
@@ -381,6 +461,7 @@ export class NavBaker {
 
   private ext = { x: 2, y: 4, z: 2 };
   private extEnd = { x: 6, y: 12, z: 6 };
+  private extFar = { x: 40, y: 40, z: 40 };
 
   /** Nearest navmesh point within (6, 12, 6) m, or null (NavigationServer3D.map_get_closest_point). */
   closestPoint(p: THREE.Vector3, out = new THREE.Vector3(), ext = this.extEnd): THREE.Vector3 | null {
@@ -399,9 +480,19 @@ export class NavBaker {
     out.length = 0;
     const q = this.query;
     if (!q) return res;
-    const s = q.findNearestPoly(from, { halfExtents: this.ext });
+    let filter = this.filter!;
+    let s = q.findNearestPoly(from, { halfExtents: this.ext, filter });
+    if (!s.success || !s.nearestRef) {
+      // a pilgrim outside the (clamped) bake box: Godot left them without a navmesh, standing; here they find
+      // their way back over the tiles that are still loaded
+      filter = this.anyFilter!;
+      s = q.findNearestPoly(from, { halfExtents: this.ext, filter });
+    }
     if (!s.success || !s.nearestRef) return res;
-    const e = q.findNearestPoly(to, { halfExtents: this.extEnd });
+    let e = q.findNearestPoly(to, { halfExtents: this.extEnd, filter });
+    // Godot asks the whole map for the point closest to the target (map_get_closest_point): a goal far from
+    // any walkable ground (a spire, a ledge) still gets a route toward the nearest ground around it
+    if (!e.success || !e.nearestRef) e = q.findNearestPoly(to, { halfExtents: this.extFar, filter });
     let endRef = e.success ? e.nearestRef : 0;
     let endPos = e.success && endRef ? e.nearestPoint : to;
     if (!endRef) {
@@ -409,7 +500,7 @@ export class NavBaker {
       endRef = s.nearestRef;
       endPos = s.nearestPoint;
     }
-    const fp = q.findPath(s.nearestRef, endRef, s.nearestPoint, endPos, { maxPathPolys: 1024 });
+    const fp = q.findPath(s.nearestRef, endRef, s.nearestPoint, endPos, { maxPathPolys: 1024, filter });
     if (!fp.success || fp.polys.size <= 0) {
       fp.polys.destroy();
       return res;

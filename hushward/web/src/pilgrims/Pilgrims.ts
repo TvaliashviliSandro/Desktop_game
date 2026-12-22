@@ -80,6 +80,7 @@ export class Pilgrims implements System {
   private coverPts: THREE.Vector3[] = [];
   /** more points the navmesh must cover (tests, the rules port's look-ahead) */
   readonly extraCover: THREE.Vector3[] = [];
+  private extraCovered = false;
   private gameDtAcc = 0;
   private harness: TestHarness | null = null;
   private tmp = new THREE.Vector3();
@@ -424,6 +425,8 @@ export class Pilgrims implements System {
     if (this.goal) pts.push(this.goal);
     for (const l of this.guides.lanterns) pts.push(l);
     for (const l of this.extraCover) pts.push(l);
+    if (this.extraCovered && !this.extraCover.length) this.nav.resetBox(); // beacon chosen: back to a tight box
+    this.extraCovered = this.extraCover.length > 0;
     this.t0 = performance.now();
     this.nav.cover(pts);
     this.part('cover');

@@ -45,4 +45,9 @@ export interface TileDebug {
 
 export type NavReply =
   | { type: 'ready' }
-  | { type: 'tile'; tx: number; tz: number; gen: number; data: Uint8Array | null; polys: number; tris: number; msMesh: number; msBake: number; debug: TileDebug | null; error?: string };
+  | {
+    type: 'tile'; tx: number; tz: number; gen: number; data: Uint8Array | null; polys: number; tris: number; msMesh: number; msBake: number; debug: TileDebug | null;
+    /** centre (x, y, z) of each Detour polygon, in tile order: NavBaker keeps paths inside Godot's bake box with them */
+    centers: Float32Array | null;
+    error?: string;
+  };
