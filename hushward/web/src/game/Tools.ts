@@ -103,7 +103,8 @@ export class Tools {
     if (isDrag(this.tool)) {
       if (hit?.editable) this.dragStart = hit.point.clone();
     } else if (this.tool === ToolId.LANTERN) {
-      if (hit && this.economy.echo >= TOOL_COST[ToolId.LANTERN]) this.events.emit('lantern:place', { x: hit.point.x, y: hit.point.y, z: hit.point.z });
+      // always: tapping a lantern removes it (refund) even when Echo is too low to place one (Guides decides)
+      if (hit) this.events.emit('lantern:place', { x: hit.point.x, y: hit.point.y, z: hit.point.z });
     } else if (hit) {
       this.flatY = hit.point.y;
       this.stroke = { snap: this.world.editor.newSnapshot(), cost: 0, center: hit.point.clone(), r: this.radius * 2 };
