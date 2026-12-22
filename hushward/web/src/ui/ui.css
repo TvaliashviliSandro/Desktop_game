@@ -818,7 +818,17 @@ kbd, .keys kbd {
 #ui.small .title-screen .prompt { margin-top: 12px; font-size: 16px; }
 #ui.small .title-screen .continue { margin-top: 8px; min-height: 48px; font-size: 14px !important; }
 #ui.small .title-screen .esc { margin-top: 8px; font-size: 11px; }
-#ui.small .tcol { padding-top: calc(8px + var(--sat)); }
+#ui.small .tcol { padding-top: calc(8px + var(--sat)); padding-bottom: calc(8px + var(--sab)); height: 100%; }
+/* the start prompt and Continue always stay on screen: the how-to cards give up height first (they scroll) */
+#ui.small .title-screen .cards { flex: 0 1 auto; min-height: 0; overflow: hidden auto; align-items: stretch; }
+#ui.small .title-screen .go, #ui.small .title-screen .esc, #ui.small .title-screen .name, #ui.small .title-screen .sub { flex-shrink: 0; }
+#ui.small .title-screen .orn { display: none; }
+@media (max-height: 400px) {
+  #ui.small .title-screen .sub2 { display: none; }
+  #ui.small .title-screen .name { font-size: 30px; }
+  #ui.small .howcard .art { height: 40px; }
+  #ui.small .title-screen .esc { margin-top: 4px; }
+}
 #ui.small .pcard { width: calc(100vw - 16px - var(--sal) - var(--sar)); height: calc(100vh - 16px - var(--sat) - var(--sab)); border-radius: 18px; }
 #ui.small .pleft { width: 176px; padding: 16px 14px 12px; gap: 8px; }
 #ui.small .pleft .kick { font-size: 10px; }

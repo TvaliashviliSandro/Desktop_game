@@ -9,7 +9,7 @@ const CARDS: [string, string, string, string][] = [
   [
     'tools', 'Shape the land',
     'Tools 1–5 shape the ground (hold the mouse; Bridge and Tunnel: drag end to end). 6 places guide lanterns: the pilgrims walk through them in order. 7 Stairs: drag bottom to top. 8 Flatten: hold to level a shelf.',
-    'Tap the round tool button (bottom right) and pick a tool. Carve, Raise, Smooth, Flatten: hold a finger (the ring shows the brush). Bridge, Tunnel, Stairs: tap the start, tap the end, then ✓. Lantern: tap to place a guide lantern.',
+    'Tap the round tool button (bottom right) and pick a tool. Carve, Raise, Smooth, Flatten: hold a finger. Bridge, Tunnel, Stairs: tap both ends, then ✓. Lantern: tap the ground.',
   ],
   ['echo', 'Echo is your will', 'Every change to the land spends Echo. It returns slowly, and each pilgrim who reaches a beacon gives some back.', ''],
 ];
