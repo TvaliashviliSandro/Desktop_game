@@ -99,7 +99,7 @@ export class Pilgrims implements System {
     g.guides = this.guides;
     this.barks = new Barks(this, this.labels);
     this.rescue = new Rescue(game, this, this.labels);
-    this.walkView = new WalkView(this.nav, game.events);
+    this.walkView = new WalkView(this.nav, game.events, () => this.alive().map((p) => p.position));
     g.walkView = this.walkView; // the dock's Walk view button (UI port)
     scene.add(this.renderer.root, this.footprints.mesh, this.guides.root, this.rescue.root, this.walkView.root);
 

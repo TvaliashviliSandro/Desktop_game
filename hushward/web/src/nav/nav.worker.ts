@@ -5,7 +5,7 @@
 // and adds the finished tile to its NavMesh.
 import {
   init as recastInit, RecastChunkyTriMesh, TrianglesArray, VerticesArray, type RecastPolyMesh,
-  freeCompactHeightfield, freeContourSet, freeHeightfield, freePolyMesh, freePolyMeshDetail,
+  freeCompactHeightfield, freeContourSet, freeHeightfield, freePolyMesh, freePolyMeshDetail, type RecastPolyMeshDetail,
 } from '@recast-navigation/core';
 import { buildTiledNavMeshRcConfig, generateTileNavMeshData } from '@recast-navigation/generators';
 import recastWasm from '@recast-navigation/wasm/wasm';
@@ -146,8 +146,12 @@ function addBoxes(pos: Float32Array, idx: Int32Array, ob: number[]): { pos: Floa
   return { pos: np, idx: ni };
 }
 
-/** walk_view.gd data: fan-triangulated polygons, rim flags (edges with no neighbour) and the rim edges. */
-function debugFrom(pm: RecastPolyMesh): TileDebug {
+/** walk_view.gd data. Godot's navmesh polygons are Recast's *detail* triangles (they follow the ground within
+ *  a few cm); the coarse polygons only touch the ground at their corners and float over / cut through bumps.
+ *  So the view is drawn from the detail mesh: fill triangles (x,y,z per vertex) with a 0/1 rim flag per vertex
+ *  and the polygon each triangle belongs to (the view hides polygons the pilgrims can't use), plus the outer
+ *  edges (sides with no neighbour) as draped segments with their polygon. */
+function debugFrom(pm: RecastPolyMesh, dm: RecastPolyMeshDetail | null | undefined): TileDebug {
   const nvp = pm.nvp(), np = pm.npolys(), nvt = pm.nverts();
   const bmin = pm.bmin(), cs = pm.cs(), ch = pm.ch();
   const vx = new Float32Array(nvt * 3);
@@ -156,8 +160,8 @@ function debugFrom(pm: RecastPolyMesh): TileDebug {
     vx[v * 3 + 1] = bmin.y + (pm.verts(v * 3 + 1) + 1) * ch; // +1: like Detour, the surface sits a cell up
     vx[v * 3 + 2] = bmin.z + pm.verts(v * 3 + 2) * cs;
   }
-  const rimV = new Uint8Array(nvt);
-  const edges: number[] = [];
+  // rim sides of each polygon (x0, z0, x1, z1)
+  const rims: number[][] = [];
   const polys: number[][] = [];
   for (let p = 0; p < np; p++) {
     const base = p * nvp * 2;
@@ -167,30 +171,63 @@ function debugFrom(pm: RecastPolyMesh): TileDebug {
       if (v === 0xffff) break;
       vs.push(v);
     }
+    const r: number[] = [];
     for (let j = 0; j < vs.length; j++) {
-      const nei = pm.polys(base + nvp + j);
-      if (nei === 0xffff) {
-        const a = vs[j], b = vs[(j + 1) % vs.length];
-        rimV[a] = rimV[b] = 1;
-        edges.push(vx[a * 3], vx[a * 3 + 1], vx[a * 3 + 2], vx[b * 3], vx[b * 3 + 1], vx[b * 3 + 2]);
-      }
+      if (pm.polys(base + nvp + j) !== 0xffff) continue;
+      const a = vs[j], b = vs[(j + 1) % vs.length];
+      r.push(vx[a * 3], vx[a * 3 + 2], vx[b * 3], vx[b * 3 + 2]);
     }
+    rims.push(r);
     polys.push(vs);
   }
-  let nt = 0;
-  for (const vs of polys) nt += Math.max(0, vs.length - 2);
-  const fill = new Float32Array(nt * 9);
-  const rim = new Uint8Array(nt * 3);
-  let f = 0;
-  for (const vs of polys)
-    for (let k = 1; k < vs.length - 1; k++)
-      for (const v of [vs[0], vs[k + 1], vs[k]]) {
-        fill[f * 3] = vx[v * 3];
-        fill[f * 3 + 1] = vx[v * 3 + 1];
-        fill[f * 3 + 2] = vx[v * 3 + 2];
-        rim[f++] = rimV[v];
+  const onRim = (p: number, x: number, z: number): boolean => {
+    const r = rims[p];
+    for (let k = 0; k < r.length; k += 4) {
+      const ax = r[k], az = r[k + 1], bx = r[k + 2], bz = r[k + 3];
+      const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+      if (Math.hypot(ax + ex * t - x, az + ez * t - z) < 0.13) return true;
+    }
+    return false;
+  };
+  const fill: number[] = [], rim: number[] = [], tpoly: number[] = [], edges: number[] = [], epoly: number[] = [];
+  if (dm && dm.nmeshes() === np) {
+    for (let p = 0; p < np; p++) {
+      const vb = dm.meshes(p * 4), tb = dm.meshes(p * 4 + 2), tn = dm.meshes(p * 4 + 3);
+      for (let t = 0; t < tn; t++) {
+        const ti = (tb + t) * 4;
+        const ids = [dm.tris(ti), dm.tris(ti + 1), dm.tris(ti + 2)];
+        const flags = dm.tris(ti + 3);
+        const P = ids.map((i) => [dm.verts((vb + i) * 3), dm.verts((vb + i) * 3 + 1), dm.verts((vb + i) * 3 + 2)]);
+        for (const k of [0, 2, 1]) {
+          fill.push(P[k][0], P[k][1], P[k][2]);
+          rim.push(rims[p].length && onRim(p, P[k][0], P[k][2]) ? 1 : 0);
+        }
+        tpoly.push(p);
+        if (!rims[p].length) continue;
+        for (let e = 0; e < 3; e++) {
+          if (!((flags >> (e * 2)) & 3)) continue; // not on the polygon's boundary
+          const a = P[e], b = P[(e + 1) % 3];
+          if (!onRim(p, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2)) continue;
+          edges.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+          epoly.push(p);
+        }
       }
-  return { fill, rim, edges: new Float32Array(edges) };
+    }
+  } else {
+    // no detail mesh: the coarse polygons, fan-triangulated
+    for (let p = 0; p < np; p++) {
+      const vs = polys[p];
+      for (let k = 1; k < vs.length - 1; k++) {
+        for (const v of [vs[0], vs[k + 1], vs[k]]) {
+          fill.push(vx[v * 3], vx[v * 3 + 1], vx[v * 3 + 2]);
+          rim.push(onRim(p, vx[v * 3], vx[v * 3 + 2]) ? 1 : 0);
+        }
+        tpoly.push(p);
+      }
+    }
+  }
+  return { fill: new Float32Array(fill), rim: new Uint8Array(rim), poly: new Uint16Array(tpoly), edges: new Float32Array(edges), edgePoly: new Uint16Array(epoly) };
 }
 
 /** Centre of every polygon (Detour keeps the poly mesh's order): x, y, z per polygon. */
@@ -224,7 +261,7 @@ function bake(tx: number, tz: number, genN: number, wantDebug: boolean, obstacle
     const tr: Transferable[] = [];
     if (data) tr.push(data.buffer);
     if (centers) tr.push(centers.buffer);
-    if (debug) tr.push(debug.fill.buffer, debug.rim.buffer, debug.edges.buffer);
+    if (debug) tr.push(debug.fill.buffer, debug.rim.buffer, debug.edges.buffer, debug.poly.buffer, debug.edgePoly.buffer);
     post({ type: 'tile', tx, tz, gen: genN, data, polys, tris: idx.length / 3, msMesh: t1 - t0, msBake: performance.now() - t1, debug, centers, error }, tr);
   };
   if (idx.length === 0) return reply(null, 0, null);
@@ -245,7 +282,7 @@ function bake(tx: number, tz: number, genN: number, wantDebug: boolean, obstacle
     }, { buildBvTree: true }, true);
     const pm = r.intermediates.polyMesh;
     const npolys = pm ? pm.npolys() : 0;
-    const debug = wantDebug && pm ? debugFrom(pm) : null;
+    const debug = wantDebug && pm ? debugFrom(pm, r.intermediates.polyMeshDetail) : null;
     const centers = pm ? polyCenters(pm) : null;
     // free the intermediates we kept for the debug view
     const it = r.intermediates;

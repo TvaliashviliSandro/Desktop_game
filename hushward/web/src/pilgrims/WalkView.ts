@@ -1,7 +1,10 @@
 // Walkability view (extras/walk_view.gd, key V): shows where the pilgrims can walk. Green = the baked
 // navmesh, with a world-space 1 m grid so it reads as an overlay; orange ribbon = its outer edge (a drop,
-// a wall too steep to climb, or the edge of the baked area). Built per navmesh tile from the polygons the
-// worker sends with each tile, rebuilt only when that tile is re-baked, and only while the view is on.
+// a wall too steep to climb, or the edge of the baked area). Built per navmesh tile from the detail
+// triangles the worker sends with each tile (they lie on the ground, like Godot's navmesh polygons), rebuilt
+// only when that tile is re-baked or what the pilgrims can reach changes, and only while the view is on.
+// Only polygons the pilgrims can actually walk to are drawn: not islands out of reach, not ground outside
+// the bake box (paths never use it).
 import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { NavBaker } from '../nav/NavBaker';
@@ -18,7 +21,12 @@ export class WalkView {
   private pulse = { value: 0 };
   lastRebuildMs = 0;
 
-  constructor(private nav: NavBaker, private events: EventBus) {
+  /** Detour refs of the polygons reachable from the pilgrims (null: not known yet, draw everything) */
+  private reach: Set<number> | null = null;
+  private reachVer = -1;
+  private reachT = 0;
+
+  constructor(private nav: NavBaker, private events: EventBus, private sources: () => THREE.Vector3[] = () => []) {
     this.fillMat = new THREE.ShaderMaterial({
       uniforms: { tint: { value: new THREE.Color(0.25, 1.0, 0.45) }, alpha: { value: 0.32 }, grid: { value: 1.0 }, pulse: this.pulse },
       vertexShader: /* glsl */ `
@@ -66,7 +74,11 @@ export class WalkView {
 
   setOn(v: boolean): void {
     this.on = v;
-    if (v) for (const k of this.nav.tiles.keys()) this.dirty.add(k);
+    if (v) {
+      this.reachVer = -1;
+      this.reachT = 0;
+      for (const k of this.nav.tiles.keys()) this.dirty.add(k);
+    }
     for (const t of this.tiles.values()) {
       t.fill.visible = v;
       if (t.edge) t.edge.visible = v;
@@ -77,8 +89,20 @@ export class WalkView {
 
   update(time: number): void {
     this.pulse.value = 0.5 + 0.5 * Math.sin(time * 3);
-    if (!this.on || !this.dirty.size) return;
+    if (!this.on) return;
     const t0 = performance.now();
+    // what the pilgrims can reach: again when the navmesh changed (at most once a second)
+    if (this.nav.version !== this.reachVer && time - this.reachT > 1) {
+      this.reachT = time;
+      this.reachVer = this.nav.version;
+      const pts = this.sources();
+      const r = pts.length ? this.nav.reachable(pts) : null;
+      if (r && r.size && !sameSet(r, this.reach)) {
+        this.reach = r;
+        for (const k of this.nav.tiles.keys()) this.dirty.add(k);
+      }
+    }
+    if (!this.dirty.size) return;
     // a few tiles per frame
     let n = 0;
     for (const k of this.dirty) {
@@ -103,24 +127,45 @@ export class WalkView {
     }
     const d = tile?.debug;
     if (!d || !d.fill.length) return;
+    // keep the triangles of usable polygons (inside the box, reachable from the group)
+    const inBox = tile!.inBox, base = this.nav.tileBase(k), reach = this.reach;
+    const keep = (p: number): boolean => (!inBox || inBox[p] !== 0) && (!reach || !base || reach.has(base + p));
+    const nt = d.poly.length;
+    let kt = 0;
+    for (let t = 0; t < nt; t++) if (keep(d.poly[t])) kt++;
+    if (!kt) return;
+    const fill = new Float32Array(kt * 9), rim = new Float32Array(kt * 3);
+    let o = 0;
+    for (let t = 0; t < nt; t++) {
+      if (!keep(d.poly[t])) continue;
+      for (let v = 0; v < 3; v++) {
+        fill[o * 9 + v * 3] = d.fill[t * 9 + v * 3];
+        fill[o * 9 + v * 3 + 1] = d.fill[t * 9 + v * 3 + 1] + LIFT;
+        fill[o * 9 + v * 3 + 2] = d.fill[t * 9 + v * 3 + 2];
+        rim[o * 3 + v] = d.rim[t * 3 + v];
+      }
+      o++;
+    }
     const g = new THREE.BufferGeometry();
-    const fill = d.fill.slice();
-    for (let i = 1; i < fill.length; i += 3) fill[i] += LIFT;
     g.setAttribute('position', new THREE.BufferAttribute(fill, 3));
-    g.setAttribute('rim', new THREE.BufferAttribute(Float32Array.from(d.rim), 1));
+    g.setAttribute('rim', new THREE.BufferAttribute(rim, 1));
     const fm = new THREE.Mesh(g, this.fillMat);
     fm.renderOrder = 3;
     this.root.add(fm);
     let em: THREE.Mesh | null = null;
-    const ne = d.edges.length / 6;
+    const ne0 = d.edges.length / 6;
+    let ne = 0;
+    for (let e = 0; e < ne0; e++) if (keep(d.edgePoly[e])) ne++;
     if (ne) {
       // short upright ribbons so they read from any angle
       const ev = new Float32Array(ne * 18);
-      for (let e = 0; e < ne; e++) {
-        const o = e * 6;
-        const px = d.edges[o], py = d.edges[o + 1] + LIFT, pz = d.edges[o + 2];
-        const qx = d.edges[o + 3], qy = d.edges[o + 4] + LIFT, qz = d.edges[o + 5];
-        ev.set([px, py, pz, qx, qy, qz, qx, qy + 0.22, qz, px, py, pz, qx, qy + 0.22, qz, px, py + 0.22, pz], e * 18);
+      let w = 0;
+      for (let e = 0; e < ne0; e++) {
+        if (!keep(d.edgePoly[e])) continue;
+        const o2 = e * 6;
+        const px = d.edges[o2], py = d.edges[o2 + 1] + LIFT, pz = d.edges[o2 + 2];
+        const qx = d.edges[o2 + 3], qy = d.edges[o2 + 4] + LIFT, qz = d.edges[o2 + 5];
+        ev.set([px, py, pz, qx, qy, qz, qx, qy + 0.22, qz, px, py, pz, qx, qy + 0.22, qz, px, py + 0.22, pz], w++ * 18);
       }
       const eg = new THREE.BufferGeometry();
       eg.setAttribute('position', new THREE.BufferAttribute(ev, 3));
@@ -132,3 +177,9 @@ export class WalkView {
   }
 }
 
+
+function sameSet(a: Set<number>, b: Set<number> | null): boolean {
+  if (!b || a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
+}

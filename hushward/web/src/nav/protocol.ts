@@ -39,8 +39,12 @@ export interface TileDebug {
   /** fan-triangulated polygons (x,y,z per vertex) and a 0/1 rim flag per vertex */
   fill: Float32Array;
   rim: Uint8Array;
+  /** polygon (index in the tile) of each fill triangle */
+  poly: Uint16Array;
   /** outer edges as segment pairs (x,y,z, x,y,z) */
   edges: Float32Array;
+  /** polygon of each edge */
+  edgePoly: Uint16Array;
 }
 
 export type NavReply =

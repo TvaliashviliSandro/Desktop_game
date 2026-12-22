@@ -59,6 +59,16 @@ export interface PathResult {
 
 const tkey = (tx: number, tz: number): string => `${tx},${tz}`;
 
+/** nav_baker.gd cover(): the points' bounds grown by MARGIN (12 m more below and above), clamped around the centre */
+function needBox(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number): { cx: number; cz: number; cy: number; hx: number; hz: number; hy: number } {
+  x0 -= MARGIN; z0 -= MARGIN; x1 += MARGIN; z1 += MARGIN;
+  y0 -= MARGIN + 12; y1 += MARGIN + 12;
+  return {
+    cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, cy: (y0 + y1) / 2,
+    hx: Math.min((x1 - x0) / 2, MAX_HALF_EXTENT), hz: Math.min((z1 - z0) / 2, MAX_HALF_EXTENT), hy: Math.min((y1 - y0) / 2, 70),
+  };
+}
+
 export class NavBaker {
   ready = false;
   bakeCount = 0;
@@ -151,11 +161,7 @@ export class NavBaker {
     for (const p of points) {
       y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
     }
-    // nav_baker.gd cover(): grow by MARGIN, 12 m more below and above, clamp around the centre
-    x0 -= MARGIN; z0 -= MARGIN; x1 += MARGIN; z1 += MARGIN;
-    y0 -= MARGIN + 12; y1 += MARGIN + 12;
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cy = (y0 + y1) / 2;
-    const hx = Math.min((x1 - x0) / 2, MAX_HALF_EXTENT), hz = Math.min((z1 - z0) / 2, MAX_HALF_EXTENT), hy = Math.min((y1 - y0) / 2, 70);
+    const { cx, cz, cy, hx, hz, hy } = needBox(x0, z0, x1, z1, y0, y1);
     const g = this.gbox;
     if (!(g.set && cx - hx >= g.x0 && cx + hx <= g.x1 && cz - hz >= g.z0 && cz + hz <= g.z1 && cy - hy >= g.y0 && cy + hy <= g.y1)) {
       // only when the needed box is not already inside the current one: the new box, grown 10 m
@@ -530,6 +536,75 @@ export class NavBaker {
     const f = res.final;
     res.reachable = Math.hypot(f.x - to.x, f.z - to.z) <= reach && Math.abs(f.y - to.y) < 2.5;
     return res;
+  }
+
+  /** Detour ref of the first polygon of a tile (walk view), 0 when the tile isn't in the navmesh. */
+  tileBase(k: string): number {
+    const t = this.tiles.get(k);
+    if (!t?.ref || !this.navMesh) return 0;
+    const tile = this.navMesh.getTileByRef(t.ref);
+    return tile ? this.navMesh.getPolyRefBase(tile) : 0;
+  }
+
+  /** Every polygon (inside the bake box) the pilgrims standing at these points can walk to: the walk view
+   *  shows only those (islands nobody can reach and ground outside the box are what Detour never uses). */
+  reachable(points: THREE.Vector3[]): Set<number> | null {
+    const q = this.query;
+    if (!q || !this.filter) return null;
+    const set = new Set<number>();
+    for (const p of points) {
+      const s = q.findNearestPoly(p, { halfExtents: this.ext, filter: this.filter });
+      if (!s.success || !s.nearestRef || set.has(s.nearestRef)) continue;
+      const r = q.findPolysAroundCircle(s.nearestRef, s.nearestPoint, 1000, { filter: this.filter, maxPolys: 8192 });
+      if (!r.success) continue;
+      for (let i = 0; i < r.resultCount; i++) set.add(r.resultRefs[i]);
+    }
+    return set;
+  }
+
+  /** Centres of the polygons the group at `from` can walk to (over the current box), for choosing a beacon
+   *  site when none of the drawn candidates can be reached. */
+  reachableSpots(from: THREE.Vector3): THREE.Vector3[] {
+    const set = this.reachable([from]);
+    const out: THREE.Vector3[] = [];
+    if (!set || !this.navMesh) return out;
+    for (const [k, t] of this.tiles) {
+      const c = t.centers;
+      if (!c) continue;
+      const base = this.tileBase(k);
+      if (!base) continue;
+      for (let i = 0; i < c.length / 3; i++) if (set.has(base + i)) out.push(new THREE.Vector3(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]));
+    }
+    return out;
+  }
+
+  /**
+   * Would `to` be reachable once the bake box is fitted to `points` (the group + `to`)? While a beacon is
+   * chosen the box is stretched over every candidate, so a plain path() can find a route that leaves the
+   * box the group will really have (its polygons get flagged off right after): the beacon then sits on a
+   * step nobody can reach. The route is searched over every polygon, then every corner must lie in that box.
+   */
+  reachableInBox(from: THREE.Vector3, to: THREE.Vector3, points: THREE.Vector3[], reach = 2.5): boolean {
+    let x0 = to.x, z0 = to.z, x1 = to.x, z1 = to.z, y0 = to.y, y1 = to.y;
+    for (const p of points) {
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
+      y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+    }
+    const b = needBox(x0, z0, x1, z1, y0, y1);
+    // the box once it is set: grown 10 m (cover())
+    const bx0 = b.cx - b.hx - 10, bx1 = b.cx + b.hx + 10, bz0 = b.cz - b.hz - 10, bz1 = b.cz + b.hz + 10, by0 = b.cy - b.hy - 10, by1 = b.cy + b.hy + 10;
+    const keep = this.filter;
+    if (!keep || !this.anyFilter) return false;
+    const out: THREE.Vector3[] = [];
+    this.filter = this.anyFilter;
+    let r: PathResult;
+    try {
+      r = this.path(from, to, out, reach);
+    } finally {
+      this.filter = keep;
+    }
+    if (!r.reachable) return false;
+    return out.every((p) => p.x >= bx0 && p.x <= bx1 && p.z >= bz0 && p.z <= bz1 && p.y >= by0 && p.y <= by1);
   }
 
   /** Section B's shape (shades, ledges): a fresh straight path, [] when there is none. */
