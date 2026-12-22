@@ -84,6 +84,8 @@ jobs:
           if [ ! -d node_modules/@capacitor/android ]; then
             npm install --no-save @capacitor/core@^8 @capacitor/android@^8 @capacitor/cli@^8
           fi
+          # capacitor.config.ts needs a resolvable `typescript` package.
+          if [ ! -d node_modules/typescript ]; then npm install --no-save typescript; fi
 
       - name: Build web game
         if: steps.check.outputs.ready == 'true'
