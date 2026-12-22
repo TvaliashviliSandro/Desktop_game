@@ -1015,10 +1015,10 @@ kbd, .keys kbd {
   top: auto; right: auto; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab));
   width: auto; max-width: min(34vw, 330px); min-width: 0; padding: 8px 12px; gap: 2px; border-radius: 14px;
 }
-#ui.touch .tutorial .tp { font-size: 10px; }
+#ui.touch .tutorial .tp { font-size: 11px; }
 #ui.touch .tutorial .tt { font-size: 14px; }
 #ui.touch .tutorial .tb { font-size: 12px; line-height: 1.35; }
-#ui.touch .tutorial .tk { font-size: 10px; }
+#ui.touch .tutorial .tk { font-size: 11px; }
 #ui.touch .speedpill { left: calc(10px + var(--sal)); top: calc(60px + var(--sat)); transform: translateY(-6px); height: 24px; font-size: 12px; }
 #ui.touch .speedpill.show { transform: none; }
 #ui.touch .cost-label { font-size: 14px; }
