@@ -68,6 +68,14 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22 ~23:00 UTC: web game LIVE on GitHub Pages; overnight QA
+- Repo is public now; Pages via .github/workflows/pages.yml (env github-pages allows branch hushward).
+  LIVE: https://tvaliashvilisandro.github.io/Desktop_game/ (boots clean in phone emulation, no console errors).
+  Host allowed in this environment for testing.
+- User: "horrible walkpath" (screenshot: holes in the navmesh on gentle ground, walk view drawn as floating sheets,
+  wizards scattered). QA agent (worktree /home/user/wt/qa, branch web-qa -> pushes to hushward) fixes that first,
+  then the full QA list in its brief. User away overnight: "you have the whole night to improve".
+
 ### 2026-12-22 ~19:30 UTC: phone redesign + pathfinding fix (web)
 - User: web version "not made for the phone", camera horrible, pathfinding worse than PC.
 - Phone UX (2f0e587): filtered/locked touch gestures, flat-plane pan with momentum, recenter (double-tap/◎/idle),
