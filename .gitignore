@@ -1,2 +1,6 @@
 hushward/tools/__pycache__/
 hushward/android/
+
+# Hushward web build (Vite + Capacitor)
+hushward/web/node_modules/
+hushward/web/dist/
