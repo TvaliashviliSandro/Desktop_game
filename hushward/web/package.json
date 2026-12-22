@@ -1,0 +1,17 @@
+{
+  "name": "hushward-packaging-test",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "vite": "^6.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1"
+  }
+}
