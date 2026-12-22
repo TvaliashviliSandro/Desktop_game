@@ -24,7 +24,7 @@ The Godot build hitched at the start of a journey and when a beacon was lit: chu
 far-land rebuilds and grass placement ran on the main thread. Here:
 
 1. **Everything heavy runs in Web Workers.** Terrain generation + Surface Nets meshing run in a pool of
-   2-4 workers (`world/terrain.worker.ts`). Future navmesh baking (recast-navigation) and anything that
+   2-4 workers (`world/terrain.worker.ts`). Navmesh baking (recast-navigation, `nav/nav.worker.ts`) and anything that
    scatters props/grass must also run in a worker (or be time-sliced).
 2. **Main-thread streaming work is time-sliced**: `ChunkStreamer.update` stops after `streamBudgetMs`
    (3 ms phone / 4 ms high) and uploads at most `maxUploadsPerFrame` meshes per frame.
@@ -248,35 +248,39 @@ on the live ground once it streams in) when called before the run is set up (C's
 (+ sessionStorage, so the camera streams the saved place first), like Godot reloading the scene.
 Tests: `node scripts/systems-test.mjs phone|desktop shots http://localhost:4180/`, `scripts/systems-gallery.mjs`.
 
-## What remains to port (file by file)
+## Status: everything is ported (A pilgrims & navigation, B world & rules, C interface/audio/meta)
 
-Godot sources are in `../scripts`, `../shaders`, `../assets`. Suggested order: pilgrims+navmesh → beacons
-+ Hush + Echo loop → HUD → audio → dangers/shades/boulders → the rest.
+`main.ts`: `game.addSystem(new Pilgrims(game))` (A, first: B only stubs `game.pilgrims` if it is missing), then
+`installSystems(game)` (B), the UI (C) is created by `Game`. Integration rules that came out of the full-journey test:
 
-| Godot file | Web target | Notes |
-|---|---|---|
-| `main.gd` (1186 lines) | `game/Run.ts` System + `game/Regions.ts` | spawn (done: findFlatSite + rng), beacons chain (BEACON_SPACING 85), REGIONS (fog/sky/hush/snow tweens: `renderer.fog`, `mountainUniforms`), STORY lines, Echo income, win/lose, `pilgrim_centroid` → `rig.groupCentroid`, unbury, avalanche, strays, tips, bot. Keep the order of `game.rng` calls identical to stay seed-compatible. |
-| `nav_baker.gd` | `nav/NavBaker.ts` + `nav/nav.worker.ts` | **recast-navigation** (npm `recast-navigation`, WASM). Bake tiles in a worker from voxel meshes: the terrain worker can return triangle soup for a box (add a `navmesh` job type reusing surfaceNets on level-0 data), rebake tiles touched by `world.onEdited` (debounced 0.25 s like `_flush_edits`). Never bake on the main thread. Boulders add obstacles (`add_geometry_provider`). |
-| `pilgrim.gd` | `actors/Pilgrim.ts`, `actors/Pilgrims.ts` | agents on the navmesh (recast crowd or own path follow), roles, fatigue, fear of dark/edges, following, refusing paths; lantern PointLights (cap count on phone, e.g. 4 nearest), procedural animation (ozz clips not needed: recorded-clip fallback). Physics character → Jolt CharacterVirtual or kinematic on `world.surfaceY`. |
-| `beacon.gd` + `shaders/props/beam.gdshader` | `actors/Beacon.ts` | cairn mesh (props/rock_mesh.gd), brazier, singing → light, beam shader. Precompile its materials at start (beacon-lighting hitch). |
-| `hush.gd` | `game/Hush.ts` | drives `game.hushLevel` (rate, surge, recede); visuals already exist (`HushSurface`, mountain shader). |
-| `shade.gd` + `shaders/props/shade_cloak.gdshader` | `actors/Shade.ts` | navmesh crawlers toward lanterns. |
-| `boulders.gd` | `physics/Boulders.ts` | **JoltPhysics.js** (npm `jolt-physics`, WASM): frozen rigid bodies until the ground under them is carved (`world.onEdited`). Terrain collider: heightfield or mesh shapes built from the level-0 chunk meshes near boulders only (in a worker if large). |
-| `dangers.gd` | `game/Dangers.ts` | surges, cracked ledges (`on_edit`), storms, avalanche. |
-| `guides.gd` | `game/Guides.ts` | lantern tool (`lantern:place` event already emitted), ordered waypoints. |
-| `trails.gd` | `game/Trails.ts` | DataTexture 256 m window → `mountainUniforms.trailMap/trailRect` (shader side done). |
-| `weather.gd` | `fx/Weather.ts` | snowfall (Points, follows camera), Hush wisps. Phone: fewer particles. |
-| `far_lands.gd` | — | replaced by the coarse LOD levels (same generator). Grass/forest scattering, if wanted, in a worker with InstancedMesh. |
-| `fx.gd` (Effekseer) | `fx/Fx.ts` | simple three Points/sprite bursts (dig dust, beacon ignition, sparks); `assets/effects` are Effekseer files (not usable directly). |
-| `audio.gd` (done) | `audio/Audio.ts` | WebAudio: music playlist `assets/music/05..17*.ogg` (04 victory only; 01-03 retired, not synced), choir voices `assets/audio/voice_*.wav`, sfx (`sfx` event: rumble, grind, bell, wind, quiet), muffling near the Hush (low-pass). Unlock on first touch (mobile autoplay rules). |
-| `hud.gd` + `ui/*.gd` | `ui/*` components | status cluster (Echo arc, lanterns, beacons lit, Hush gauge), compass, indicators, tips, tool bar art, how-to cards; `ui_kit.gd` palette. |
-| `pause_menu.gd` | `ui/PauseMenu.ts` | settings (quality, volumes, sensitivity → `rig.sensitivity`), restart, how to play. Android back button → pause (Capacitor App plugin). |
-| `save_game.gd` | `game/SaveGame.ts` | checkpoint JSON in localStorage/IndexedDB: seed, `rng.stateValue`, beacon index, pilgrims, Echo, difficulty; terrain edits already persist via `world.persistence` (use the same `save` id; `clear()` on game over). |
-| `extras/tutorial.gd` | `ui/Tutorial.ts` | touch wording. |
-| `extras/barks.gd`, `footprints.gd`, `rescue.gd`, `shrines.gd`, `game_speed.gd` (→ `game.timeScale`), `walk_view.gd` (navmesh overlay), `buttons.gd` (dock) | matching files | `features.gd` on/off switches → a settings map. |
-| `extras/touch_controls.gd`, `touch_sticks.gd`, `phone_mode.gd` | done | Input.ts + Quality.ts (no sticks, by request). |
-| `shaders/walk_view.gdshader`, `props/rock.gdshader` | materials | port with `onBeforeCompile` like MountainMaterial so they get fog/lights. |
-| `version.gd` | `import.meta.env` / package.json version | |
+- **Reachable beacons.** `Run.placeNextBeacon` draws Godot's rng (direction + all 14 candidates) first, then asks
+  the navmesh: the candidates are added to `pilgrims.extraCover`, and once those tiles are baked (≈1-2 s, behind
+  the title screen or the singing; 12 s cap) the best-scoring candidate whose base the navmesh reaches from the
+  group (≤ 2.5 m) is chosen, else Godot's choice. `BEACON i: …` in the console says which.
+- **Shaders**: `Game.onWorldReady` precompiles twice: before the systems start and after (they add objects in
+  `start()`), both behind the loading screen.
+- **Lights**: one pool (`game.fx.lights`, B) for every warm light; A only creates its own when B is absent.
+- **Lantern tool**: `lantern:place` is emitted whatever the Echo, so a lantern can be removed (refund) at low Echo;
+  `Guides.place` checks the cost.
+- **Pilgrims never stay inside rock**: `Pilgrim.unbury` (feet and chest) runs on every edit near them, and the
+  0.5 s safety check falls back to it when the last safe spot was filled in.
+- **APK size**: `vite.config.ts` aliases `@recast-navigation/wasm` to its file-loading build (no inline base64 copy).
+- The debug overlay only shows with `?debug`.
+
+Full-journey test (A + B + C live, phone emulation, a bot like main.gd `_bot`: Bridge/Tunnel toward the beacon when
+most are stuck, Stairs when the beacon is on a step above them, carving under shades), plus a mid-run checkpoint →
+reload → Continue check:
+
+```
+npm run build && npm run preview &
+node scripts/journey-test.mjs 6 20261220,7,1234 shots      # minutes per seed, seeds, screenshots
+```
+
+Last run (SwiftShader, 4 cores, render scale 0.35, game speed 3x, 6 min per seed): seed 20261220 lit 4 beacons,
+7 lit 2, 1234 lit 3; all 6 pilgrims alive in every run, no errors/warnings, no NaN positions, Continue restored
+beacons/pilgrims/edits on every seed. Main-thread JS avg 3.4-4.9 ms/frame; around every later beacon (lit / next)
+the worst frame was ≤ 29 ms. The one frame over 50 ms per run (47-119 ms here) is the first cairn being built
+(`beacon:next 0`, 1.5-2 s after the camp is set up, normally while the title is still shown).
 
 Not ported on purpose: Terrain3D (coarse LOD covers it), Effekseer runtime, ozz-animation runtime, Vulkan/
 SDFGI/volumetric fog (phone budget; fog + Hush shading approximate the look).
