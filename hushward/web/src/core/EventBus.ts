@@ -21,6 +21,31 @@ export interface GameEvents {
   'input:tap': { x: number; y: number };
   'camera:follow': { on: boolean };
   'world:ready': Record<string, never>;
+  // ---- section B (src/systems): world & rules
+  /** a beacon was lit (kind: 0 cairn, 1 deep bell, 2 gathering fire, 3 crown) */
+  'beacon:lit': { index: number; kind: number };
+  /** the next beacon woke (also the first one, and after Continue) */
+  'beacon:next': { index: number; kind: number; position: { x: number; y: number; z: number } };
+  /** region changed; card = show the region card (not for the very first region) */
+  'region:changed': { index: number; name: string; line: string; card: boolean };
+  'game:over': { victory: boolean };
+  /** a one-time tip (each key once per run) */
+  'tip': { key: string; text: string };
+  /** a STORY line (also sent as hud:message) */
+  'story': { text: string };
+  /** the run is set up (beacon + pilgrims placed): show the title / Continue */
+  'run:ready': { continued: boolean };
+  'run:begin': Record<string, never>;
+  'run:halt': { halted: boolean };
+  'run:endless': Record<string, never>;
+  /** a good moment to save (main.gd _write_checkpoint): call game.serializeRun() */
+  'run:checkpoint': Record<string, never>;
+  'hush:surge': { height: number };
+  'lightning': { x: number; y: number; z: number; hit: number };
+  /** a boulder came to rest (navmesh obstacle) */
+  'boulder:settled': { x: number; y: number; z: number; r: number };
+  'shade:spawned': { x: number; y: number; z: number };
+  'shrine:woken': { reward: number };
 }
 
 type Handler<T> = (payload: T) => void;

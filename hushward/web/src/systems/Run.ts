@@ -1,0 +1,642 @@
+// main.gd's game rules: the beacon chain (every third beacon special, The Crown at index 8, victory and
+// endless mode), regions (fog, sky, Hush tint, snow; region cards), STORY lines, diff() scaling, Echo regen
+// and income, the Hush rate rising per beacon, strays and the Gathering Fire, shades spawning, unbury,
+// win/lose, max climb, tips, and save & continue (serializeRun / restoreRun).
+//
+// Seed compatibility: every call on game.rng happens in the same order as in main.gd (spawn site in
+// Game.init, then the first beacon, the six pilgrims (section A's spawnGroup), strays, shades...).
+import * as THREE from 'three';
+import type { Game, System } from '../core/Game';
+import { isTouchDevice } from '../core/Quality';
+import { ToolId } from '../game/Tools';
+import type { EditBox } from '../world/TerrainEditor';
+import { Beacon, BeaconKind, KIND_NAMES } from './Beacon';
+import { Clock } from './Clock';
+import { emitAny, groupCentroid, groupOf, guidesOf, navOf, onAny, pilgrimsOf, roleIs, type PilgrimLike } from './adapters';
+import { REGIONS, STORY } from './Regions';
+import type { Systems } from './index';
+
+export const START_PILGRIMS = 6;
+export const CROWN_INDEX = 8;
+const CONTINUE_KEY = 'hushward.continue';
+
+const lin = (c: [number, number, number]): THREE.Color => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
+
+export interface RunSave {
+  v: 1;
+  seed: number;
+  rngState: string;
+  difficulty: number;
+  lit: number;
+  litPos: [number, number, number];
+  nextPos: [number, number, number];
+  echo: number;
+  hushRel: number;
+  hushRate: number;
+  pilgrims: unknown[];
+  groupPos: [number, number, number];
+  lost: number;
+  climb: number;
+  baseY: number;
+}
+
+const arr = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
+const vec = (a: number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
+
+export class Run implements System {
+  // ---- game.state (CONTRACT.md B)
+  started = false;
+  halted = false;
+  gameOver = false;
+  victory = false;
+  /** 0 Gentle, 1 Normal, 2 Harsh */
+  difficulty: 0 | 1 | 2 = 1;
+  beaconsLit = 0;
+  maxClimb = 0;
+  lost = 0;
+  shadesCrushed = 0;
+  /** main.gd _region (-1 until the first beacon) */
+  regionIndex = -1;
+  /** the run is set up (first beacon and pilgrims placed): the title screen can show */
+  ready = false;
+
+  // ---- game.beacons
+  readonly list: Beacon[] = [];
+  current: Beacon | null = null;
+
+  readonly clock = new Clock();
+  spawn = new THREE.Vector3();
+  baseY = 0;
+  private singT = -1;
+  private shadeT = 45;
+  private tipT = 0;
+  private tipsShown = new Set<string>();
+  private loaded: RunSave | null = null;
+  private regionFog = REGIONS[0].fogDensity;
+  private centroidV = new THREE.Vector3();
+  private tmp = new THREE.Vector3();
+
+  constructor(private game: Game, private sys: Systems) {
+    try {
+      const raw = sessionStorage.getItem(CONTINUE_KEY);
+      if (raw) {
+        sessionStorage.removeItem(CONTINUE_KEY);
+        const d = JSON.parse(raw) as RunSave;
+        if (d && d.v === 1 && d.seed === game.seed) this.loaded = d;
+      }
+    } catch { /* storage unavailable */ }
+    if (this.loaded) this.difficulty = this.loaded.difficulty as 0 | 1 | 2;
+    game.world.onEdited((box) => this.onTerrainEdited(box));
+    onAny(game.events, 'pilgrim:arrived', ({ p }) => this.onArrived(p));
+    onAny(game.events, 'pilgrim:lost', ({ p }) => this.onLost(p));
+    onAny(game.events, 'pilgrim:stuck', ({ p, stuck }) => {
+      if (stuck && this.started && !this.gameOver) this.msg(`${p.name} can't find a way.`, 2.5);
+    });
+    game.events.on('world:ready', () => this.setup());
+  }
+
+  get region(): number {
+    return Math.max(0, this.regionIndex);
+  }
+
+  /** main.gd diff(gentle, normal, harsh) */
+  diff(gentle: number, normal: number, harsh: number): number {
+    return [gentle, normal, harsh][THREE.MathUtils.clamp(this.difficulty, 0, 2)];
+  }
+
+  // ------------------------------------------------------------------------------------- start
+
+  /** main.ts calls this right after game.init(): a Continue moves the camera (and so the streaming)
+   *  to the saved group before the world is declared ready. */
+  afterInit(): void {
+    const d = this.loaded;
+    this.spawn.copy(this.game.spawn);
+    this.baseY = this.spawn.y;
+    if (!d) return;
+    this.baseY = d.baseY;
+    this.spawn.copy(vec(d.groupPos));
+    this.game.spawn.copy(this.spawn);
+    this.game.rig.focus.copy(this.spawn);
+    this.game.rig.snap();
+  }
+
+  /** main.gd _try_start_world: once the ground around the camp is there */
+  private setup(): void {
+    if (this.ready) return;
+    const g = this.game;
+    if (!this.loaded) {
+      this.spawn.copy(g.spawn);
+      this.baseY = this.spawn.y; // generated height, like Godot (before surface_y)
+    }
+    this.spawn.y = g.world.surfaceY(this.spawn.x, this.spawn.z);
+    if (!g.rig.groupCentroid) g.rig.groupCentroid = () => this.centroid();
+    if (this.loaded) this.applyRestore(this.loaded);
+    else {
+      this.sys.hush.setLevel(g.spawn.y - 26);
+      this.placeNextBeacon(this.spawn);
+      pilgrimsOf(g)?.spawnGroup(this.spawn.clone(), START_PILGRIMS);
+    }
+    this.placeStrays();
+    this.ready = true;
+    this.game.events.emit('run:ready', { continued: !!this.loaded });
+    if (new URLSearchParams(location.search).has('autostart')) this.begin();
+  }
+
+  /** main.gd begin_journey */
+  begin(): void {
+    if (this.started || !this.ready) return;
+    this.started = true;
+    const h = this.sys.hush;
+    h.rate = 0.045 * this.diff(0.75, 1.0, 1.25);
+    if (this.loaded) {
+      h.rate = this.loaded.hushRate ?? h.rate;
+      this.msg(`The pilgrimage goes on from beacon ${this.beaconsLit}.`, 5);
+    } else this.msg('They climb. You are the mountain: shape a way for them.', 5);
+    this.game.events.emit('run:begin', {});
+    this.sendPilgrims();
+  }
+
+  toggleHalt(): void {
+    if (!this.started || this.gameOver) return;
+    this.halted = !this.halted;
+    const ps = pilgrimsOf(this.game);
+    if (ps) ps.halted = this.halted;
+    if (this.halted) {
+      this.msg(isTouchDevice() ? 'The pilgrims wait. Shape their road, then tap Go to send them.' : 'The pilgrims wait. Shape their road, then press Space to send them.', 4);
+      this.tip('halt', 'While they wait you can Carve, Raise, Bridge, Tunnel and place guide lanterns. The glowing dots show the route they\'ll take. The Hush keeps rising, so don\'t wait too long.');
+    } else {
+      this.msg('They walk on.', 2);
+      this.sendPilgrims();
+    }
+    this.game.events.emit('run:halt', { halted: this.halted });
+  }
+
+  /** Keep climbing after the Crown: endless mode. */
+  continueEndless(): void {
+    if (!this.victory || !this.gameOver) return;
+    this.gameOver = false;
+    this.game.economy.gameOver = false;
+    this.sys.hush.rate = 0.045 + 0.012 * this.beaconsLit;
+    this.msg('The pilgrimage goes on, into the unmapped peaks.', 5);
+    this.game.events.emit('run:endless', {});
+  }
+
+  /** main.gd: R after game over reloads the scene */
+  restart(): void {
+    location.reload();
+  }
+
+  // ------------------------------------------------------------------------------------- beacons
+
+  /** main.gd _place_next_beacon (same rng calls) */
+  private placeNextBeacon(from: THREE.Vector3): void {
+    const g = this.game, rng = g.rng, w = g.world;
+    const idx = this.list.length;
+    const spacing = Math.min(55 + idx * 12, 100);
+    const dirAngle = rng.randfRange(-0.55, 0.55);
+    const guess = new THREE.Vector3(from.x + Math.sin(dirAngle) * spacing, from.y, from.z - Math.cos(dirAngle) * spacing);
+    // the first cairn is a gentle introduction: a little higher than the camp, on fairly level ground
+    const wantY = idx === 0 ? from.y + 8 : Infinity;
+    const best = guess.clone();
+    let bestY = -Infinity, bestScore = Infinity;
+    for (let i = 0; i < 14; i++) {
+      const cx = guess.x + rng.randfRange(-22, 22);
+      const cz = guess.z + rng.randfRange(-22, 22);
+      const y = w.groundHeight(cx, cz);
+      const score = wantY === Infinity ? -y : Math.abs(y - wantY) + Math.abs(w.groundHeight(cx + 3, cz) - y) * 3;
+      if (score < bestScore) {
+        bestScore = score;
+        bestY = y;
+        best.set(cx, 0, cz);
+      }
+    }
+    best.y = bestY;
+    const b = this.makeBeacon(idx, best);
+    this.current = b;
+    this.updateRegion(b.index);
+    this.clock.after(3, () => {
+      if (this.current === b || this.list.includes(b)) this.sys.dangers.scatterLedges(this.centroid().clone(), b.position);
+    });
+    this.sys.boulders.scatter(from.clone(), best.clone());
+    g.events.emit('beacon:next', { index: b.index, kind: b.kind, position: b.position.clone() });
+  }
+
+  private makeBeacon(index: number, pos: THREE.Vector3): Beacon {
+    let kind = BeaconKind.CAIRN;
+    if (index === CROWN_INDEX) kind = BeaconKind.CROWN;
+    else if (index % 3 === 2) kind = Math.floor(index / 3) % 2 === 0 ? BeaconKind.DEEP_BELL : BeaconKind.GATHERING;
+    const b = new Beacon(index, kind, pos.clone(), this.sys.fx, this.game.quality.level === 'phone');
+    this.game.renderer.scene.add(b.object);
+    this.clock.queue(() => b.build()); // meshes on a later frame
+    this.list.push(b);
+    return b;
+  }
+
+  /** route the group (through guide lanterns, if section A's guides exist) to the current beacon */
+  private sendPilgrims(): void {
+    const gd = guidesOf(this.game);
+    if (gd?.retarget) gd.retarget();
+    else if (this.current) pilgrimsOf(this.game)?.setGoal(this.current.position.clone());
+  }
+
+  private onArrived(p: PilgrimLike): void {
+    const b = this.current;
+    if (!p || p.stray || !b || !this.started) return;
+    const eco = this.game.economy;
+    eco.add(12);
+    if (roleIs(p, 'ELDER')) eco.add(15); // the elder knows the old songs
+    if (b.lit) return;
+    b.light();
+    this.sfx('bell', -2);
+    this.beaconsLit++;
+    eco.add(25);
+    this.sys.hush.rate += 0.012 * this.diff(0.75, 1.0, 1.25);
+    const n = this.beaconsLit;
+    if (n - 1 < STORY.length) {
+      const line = STORY[n - 1];
+      this.clock.after(4.8, () => {
+        this.game.events.emit('story', { text: line });
+        this.msg(line, 7);
+      });
+    }
+    const h = this.sys.hush;
+    switch (b.kind) {
+      case BeaconKind.CROWN:
+        h.recede(30);
+        this.sfx('bell', 2, 0.5);
+        this.msg('The Crown is lit.', 5);
+        this.clock.after(6, () => this.win());
+        break;
+      case BeaconKind.DEEP_BELL:
+        h.recede(10);
+        this.sfx('bell', 0, 0.6);
+        this.msg('The Deep Bell sounds. The Hush falls far back.', 4.5);
+        break;
+      case BeaconKind.GATHERING:
+        h.recede(5);
+        this.gatherStrays(2);
+        this.msg('The Gathering Fire calls the lost out of the dark.', 4.5);
+        break;
+      default:
+        h.recede(5);
+        this.msg(`Beacon ${n} is lit. The Hush draws back.`, 4);
+    }
+    this.game.events.emit('beacon:lit', { index: b.index, kind: b.kind });
+    this.singT = 9;
+  }
+
+  /** after the singing: the next beacon wakes (main.gd _update_game, _sing_t) */
+  private nextLeg(): void {
+    const cur = this.current!;
+    this.placeNextBeacon(cur.position);
+    this.placeStrays();
+    this.sendPilgrims();
+    const b = this.current!;
+    if (b.kind === BeaconKind.CAIRN) this.msg('A new beacon wakes, higher up.', 3);
+    else this.msg(`Far above, a ${KIND_NAMES[b.kind]} wakes.`, 3.5);
+    // the checkpoint (section C saves it) on a later frame
+    this.clock.queue(() => {
+      if (!this.gameOver) this.game.events.emit('run:checkpoint', {});
+    });
+  }
+
+  private win(): void {
+    if (this.victory) return;
+    this.victory = true;
+    this.gameOver = true; // pauses the journey (Hush stops) until the player chooses
+    this.game.economy.gameOver = true;
+    this.sys.hush.rate = 0;
+    if (groupOf(this.game).length) this.maxClimb = Math.max(this.maxClimb, this.centroid().y - this.baseY);
+    this.game.events.emit('game:over', { victory: true });
+  }
+
+  private lose(): void {
+    this.gameOver = true;
+    this.game.economy.gameOver = true;
+    this.sys.hush.rate = 0.4;
+    void this.game.world.persistence.clear().catch(() => {});
+    this.game.events.emit('game:over', { victory: false });
+  }
+
+  // ------------------------------------------------------------------------------------- regions
+
+  private updateRegion(beaconIndex: number): void {
+    const r = Math.min(Math.floor(beaconIndex / 3), REGIONS.length - 1);
+    if (r === this.regionIndex) return;
+    const first = this.regionIndex < 0;
+    this.regionIndex = r;
+    const reg = REGIONS[r];
+    this.game.events.emit('region:changed', { index: r, name: reg.name, line: reg.line, card: beaconIndex > 0 });
+    // the land itself changes mood: fog, sky, Hush and snow (8 s tween)
+    const rend = this.game.renderer;
+    const fromC = rend.fog.color.clone(), toC = lin(reg.horizon);
+    const fromD = this.regionFog, toD = reg.fogDensity;
+    if (first && beaconIndex === 0) {
+      rend.fog.color.copy(toC);
+      this.regionFog = toD;
+    } else
+      this.clock.tween(8, (k) => {
+        rend.fog.color.copy(fromC).lerp(toC, k);
+        this.regionFog = THREE.MathUtils.lerp(fromD, toD, k);
+      });
+    rend.mountainUniforms.hushEdge.value.copy(lin(reg.hush));
+    this.sys.weather.setRegionSnow(reg.snow);
+  }
+
+  // ------------------------------------------------------------------------------------- strays
+
+  /** one stray waits somewhere between the group and the next beacon (main.gd _place_strays) */
+  private placeStrays(): void {
+    const g = this.game, rng = g.rng;
+    if (!this.current || rng.randf() > 0.7) return;
+    const a = groupOf(g).length ? this.centroid().clone() : this.spawn.clone();
+    const b = this.current.position;
+    const p0 = a.lerp(b, rng.randfRange(0.35, 0.7));
+    const p = g.world.findFlatSite(p0, 16, 16, g.rng, this.sys.hush.level + 12);
+    p.y += 0.5;
+    const ps = pilgrimsOf(g);
+    if (!ps) return;
+    const st = ps.spawn(p);
+    st.stray = true;
+  }
+
+  /** the Gathering Fire calls two lost pilgrims (main.gd _gather_strays) */
+  private gatherStrays(n: number): void {
+    const g = this.game, rng = g.rng, b = this.current!;
+    const ps = pilgrimsOf(g);
+    for (let i = 0; i < n; i++) {
+      const a = rng.randf() * Math.PI * 2;
+      const r = rng.randfRange(4, 7);
+      const pos = new THREE.Vector3(b.position.x + Math.cos(a) * r, b.position.y, b.position.z + Math.sin(a) * r);
+      pos.y = g.world.surfaceY(pos.x, pos.z, pos.y + 20) + 0.3;
+      if (!ps) continue;
+      const p = ps.spawn(pos);
+      p.stray = false;
+      p.sing?.();
+      this.sys.fx.burst('holy', pos.clone().setY(pos.y + 1), 0.2);
+      emitAny(g.events, 'pilgrim:joined', { p });
+    }
+  }
+
+  // ------------------------------------------------------------------------------------- shades
+
+  private spawnShade(): void {
+    const g = this.game, rng = g.rng;
+    if (this.sys.shades.count() >= Math.min(2 + this.beaconsLit, 5)) return;
+    const c = this.centroid();
+    const nav = navOf(g);
+    let best: THREE.Vector3 | null = null;
+    // shades come from below: the lowest walkable ground near the group, out of sight
+    for (let i = 0; i < 16; i++) {
+      const a = rng.randf() * Math.PI * 2;
+      const r = rng.randfRange(18, 40);
+      const p = new THREE.Vector3(c.x + Math.cos(a) * r, this.sys.hush.level, c.z + Math.sin(a) * r);
+      const q = nav?.closestPoint?.(p) ?? new THREE.Vector3(p.x, g.world.surfaceY(p.x, p.z), p.z);
+      const d = Math.hypot(q.x - c.x, q.z - c.z);
+      if (d > 12 && d < 50 && q.y < c.y - 4 && (!best || q.y < best.y)) best = q;
+    }
+    if (!best) return;
+    this.sys.shades.spawn(best);
+    this.msg('Something stirs below.', 3);
+  }
+
+  onShadeCrushed(): void {
+    this.shadesCrushed++;
+    this.game.economy.add(15);
+    this.msg('The mountain throws off a shade.', 3);
+  }
+
+  // ------------------------------------------------------------------------------------- loop
+
+  fixedUpdate(dt: number): void {
+    this.clock.tick(dt);
+    for (const b of this.list) b.tick(dt);
+    const g = this.game;
+    const eco = g.economy;
+    // Echo: the mountain slowly gathers its will. Godot: echo += delta·0.9·time_scale·diff·storm, with
+    // delta already scaled, so 2x speed returns Echo 4x as fast per second (9x at 3x).
+    eco.regen = this.started && !this.gameOver ? 0.9 * g.timeScale * this.diff(1.25, 1.0, 0.85) * this.sys.dangers.echoFactor() : 0;
+    if (!this.started || this.gameOver) return;
+
+    const grp = groupOf(g);
+    // Strays: lone pilgrims waiting on the mountainside join when the group passes.
+    const ps = pilgrimsOf(g);
+    if (ps) {
+      for (const st of ps.alive()) {
+        if (!st.stray) continue;
+        for (const p of grp) {
+          if (p.position.distanceTo(st.position) < 7) {
+            st.stray = false;
+            this.sendPilgrims();
+            this.msg(`${st.name} joins the climb.`, 3);
+            emitAny(g.events, 'pilgrim:joined', { p: st });
+            break;
+          }
+        }
+      }
+    }
+
+    // Shades of the Hush start hunting once the first beacon is lit.
+    if (this.beaconsLit > 0) {
+      this.shadeT -= dt;
+      if (this.shadeT <= 0) {
+        // the climb gets harder: shades come sooner with every beacon lit
+        this.shadeT = g.rng.randfRange(30, 40) * Math.max(0.4, 1 - 0.15 * (this.beaconsLit - 1));
+        this.spawnShade();
+      }
+    }
+
+    // After a beacon is lit and the singing is done, move on.
+    if (this.singT >= 0) {
+      this.singT -= dt;
+      if (this.singT < 0) this.nextLeg();
+    }
+
+    if (grp.length) this.maxClimb = Math.max(this.maxClimb, this.centroid().y - this.baseY);
+    else this.lose();
+
+    this.tipT -= dt;
+    if (this.tipT <= 0) {
+      this.tipT = 0.25;
+      this.checkTips(grp);
+    }
+  }
+
+  update(): void {
+    this.clock.runJobs();
+    // fog: the region's density, thickened by a blizzard
+    this.game.renderer.fog.density = this.regionFog * this.sys.dangers.fogFactor();
+    for (const b of this.list) b.requestLight();
+  }
+
+  // ------------------------------------------------------------------------------------- tips
+
+  private checkTips(grp: PilgrimLike[]): void {
+    const touch = isTouchDevice();
+    for (const p of grp) {
+      if (!p.stuck) continue;
+      if (p.refusing)
+        this.tip('refuse', touch
+          ? 'Their only way leads down into the Hush, so they refuse it. Use Raise to build higher ground, or Bridge over the low part.'
+          : 'Their only way leads down into the Hush, so they refuse it.  Press 2 (Raise) to build higher ground, or Bridge over the low part.');
+      else
+        this.tip('stuck', touch
+          ? 'A pilgrim can\'t find a way. Pick Tunnel and drag through the rock toward the beacon, or Bridge and drag across a gap.'
+          : 'A pilgrim can\'t find a way.  Press 5 (Tunnel) and drag through the rock toward the beacon, or 3 (Bridge) and drag across a gap.');
+    }
+    if (this.game.economy.echo < 8) this.tip('echo', 'Out of Echo.  It slowly returns on its own, and each pilgrim who reaches a beacon gives some back.');
+    if (this.beaconsLit === 1) this.tip('lit', 'A beacon is lit: the Hush draws back a little.  Shades won\'t come near a lit beacon.');
+    if (this.sys.shades.count() > 0)
+      this.tip('shade', touch
+        ? 'A shade is climbing toward the lanterns. Pick Carve and hold right under it to throw it off, or roll a boulder onto it.'
+        : 'A shade is climbing toward the lanterns.  Press 1 (Carve) and click right under it to throw it off, or roll a boulder onto it.');
+  }
+
+  /** hud.tip: each key once per run */
+  tip(key: string, text: string): void {
+    if (this.tipsShown.has(key)) return;
+    this.tipsShown.add(key);
+    this.game.events.emit('tip', { key, text });
+  }
+
+  msg(text: string, seconds: number): void {
+    this.game.events.emit('hud:message', { text, seconds });
+  }
+
+  sfx(name: string, db: number, pitch = 1): void {
+    this.game.events.emit('sfx', { name, db, pitch });
+  }
+
+  // ------------------------------------------------------------------------------------- helpers
+
+  /** main.gd pilgrim_centroid() (a shared vector: copy it to keep it) */
+  centroid(): THREE.Vector3 {
+    return groupCentroid(this.game, this.spawn, this.centroidV);
+  }
+
+  /** main.gd lanterns_near: pilgrims (and a lit current beacon within 20 m) near pos */
+  lanternsNear(pos: THREE.Vector3, r: number, except?: PilgrimLike): number {
+    let n = 0;
+    for (const p of groupOf(this.game)) if (p !== except && p.position.distanceTo(pos) < r) n++;
+    const b = this.current;
+    if (b?.lit && b.position.distanceTo(pos) < 20) n++;
+    return n;
+  }
+
+  /** main.gd role_near */
+  roleNear(role: 'LAMPBEARER' | 'SCOUT' | 'ELDER' | 'CHILD', pos: THREE.Vector3, r: number, except?: PilgrimLike): boolean {
+    return groupOf(this.game).some((p) => p !== except && roleIs(p, role) && p.position.distanceTo(pos) < r);
+  }
+
+  /** Edits: lift buried pilgrims (main.gd unbury), shades thrown off by Carve/Raise right under them,
+   *  Raise shores up cracked ledges, boulders lose their support. The first edit begins the journey.
+   *  Avalanches are NOT started by edits (they are timed events in Dangers). */
+  private onTerrainEdited(box: EditBox): void {
+    if (this.sys.systemEdit) return; // a collapse/landslide from the systems themselves
+    const c = this.tmp.set((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, (box.z0 + box.z1) / 2);
+    const radius = Math.max(box.x1 - box.x0, box.z1 - box.z0) / 2 - 2;
+    this.unbury(c, radius);
+    const tools = this.game.tools;
+    if (tools.tool === ToolId.CARVE || tools.tool === ToolId.RAISE) {
+      const hit = tools.hit?.point ?? c;
+      this.sys.shades.throwOff(hit, tools.radius + 1.5);
+    }
+    if (tools.tool === ToolId.RAISE) this.sys.dangers.onRaise(tools.hit?.point ?? c, tools.radius);
+    this.sys.boulders.onEdit(c, radius);
+    if (this.ready && !this.started && !this.gameOver) this.begin();
+  }
+
+  /** main.gd unbury: Raise/Smooth/Bridge can grow ground around a pilgrim's feet: lift them to the surface */
+  unbury(center: THREE.Vector3, radius: number): void {
+    const w = this.game.world;
+    for (const p of pilgrimsOf(this.game)?.alive() ?? []) {
+      if (p.position.distanceTo(center) > radius + 2.5) continue;
+      const bx = p.position.x, by = p.position.y + 0.35, bz = p.position.z;
+      if (w.sdf(bx, by, bz) >= -0.1) continue;
+      for (let y = by; y < by + radius * 2 + 4; ) {
+        y += 0.25;
+        if (w.sdf(bx, y, bz) > 0.2) {
+          p.position.y = y + 0.1;
+          p.velocity?.set(0, 0, 0);
+          break;
+        }
+      }
+    }
+  }
+
+  private onLost(p: PilgrimLike): void {
+    if (!p || p.stray) return;
+    this.lost++;
+    this.sfx('quiet', -4);
+    this.msg(`${p.name} has gone quiet.`, 4);
+  }
+
+  // ------------------------------------------------------------------------------------- save
+
+  /** main.gd _write_checkpoint data (null until a beacon is lit, or after game over) */
+  serializeRun(): RunSave | null {
+    if (this.list.length < 2 || (this.gameOver && !this.victory)) return null;
+    const ps = pilgrimsOf(this.game);
+    const lit = this.list[this.list.length - 2];
+    const ids = groupOf(this.game).map((p) => p.identity());
+    return {
+      v: 1, seed: this.game.seed, rngState: this.game.rng.stateValue.toString(), difficulty: this.difficulty,
+      lit: this.beaconsLit, litPos: arr(lit.position), nextPos: arr(this.current!.position),
+      echo: this.game.economy.echo, hushRel: this.sys.hush.level - lit.position.y, hushRate: this.sys.hush.rate,
+      pilgrims: ps ? ids : [], groupPos: arr(this.centroid()), lost: this.lost, climb: this.maxClimb, baseY: this.baseY,
+    };
+  }
+
+  /** Continue from a checkpoint. Before the run is set up it is applied directly; afterwards the page
+   *  reloads into it (like Godot's SaveGame.continue_run reloading the scene). */
+  restoreRun(d: RunSave): void {
+    if (!d || d.v !== 1) return;
+    if (!this.ready && !this.list.length) {
+      this.loaded = d;
+      this.difficulty = d.difficulty as 0 | 1 | 2;
+      return;
+    }
+    try {
+      sessionStorage.setItem(CONTINUE_KEY, JSON.stringify(d));
+    } catch { return; }
+    const u = new URL(location.href);
+    u.searchParams.set('seed', String(d.seed));
+    u.searchParams.delete('autostart');
+    location.href = u.toString();
+  }
+
+  /** main.gd _restore_checkpoint */
+  private applyRestore(d: RunSave): void {
+    const g = this.game;
+    const litI = d.lit - 1;
+    const lb = this.makeBeacon(litI, vec(d.litPos));
+    lb.light();
+    this.beaconsLit = d.lit;
+    this.victory = litI >= CROWN_INDEX;
+    const nb = this.makeBeacon(litI + 1, vec(d.nextPos));
+    this.current = nb;
+    this.updateRegion(nb.index);
+    this.sys.boulders.scatter(lb.position.clone(), nb.position.clone());
+    this.clock.after(3, () => this.sys.dangers.scatterLedges(this.centroid().clone(), nb.position));
+    const ids = d.pilgrims ?? [];
+    const ps = pilgrimsOf(g);
+    for (let i = 0; i < ids.length; i++) {
+      const a = (Math.PI * 2 * i) / Math.max(ids.length, 1);
+      const p = new THREE.Vector3(this.spawn.x + Math.cos(a) * 2.2, 0, this.spawn.z + Math.sin(a) * 2.2);
+      p.y = g.world.surfaceY(p.x, p.z) + 0.3;
+      ps?.spawn(p, ids[i]);
+    }
+    g.economy.echo = d.echo;
+    g.economy.add(0);
+    this.sys.hush.setLevel(lb.position.y + (d.hushRel ?? -26));
+    this.lost = d.lost ?? 0;
+    this.maxClimb = d.climb ?? 0;
+    g.rng.stateValue = BigInt(d.rngState);
+    g.events.emit('beacon:next', { index: nb.index, kind: nb.kind, position: nb.position.clone() });
+  }
+
+  dispose(): void {
+    for (const b of this.list) b.dispose();
+    this.clock.clear();
+  }
+}

@@ -218,6 +218,33 @@ safe area is measured twice a second. `window.hushUI` is the UI (tests).
 Tests: `node scripts/ui-test.mjs phone|desktop` (functional checks, PORT env = preview port) and
 `node scripts/ui-shots.mjs all shots` (every screen, phone emulation + 1600×900).
 
+## Section B: world & rules (`src/systems/`)
+
+`installSystems(game)` (called in `main.ts` before `game.init()`) creates and attaches:
+
+| file | port of | on `game` |
+|---|---|---|
+| `Run.ts`, `Regions.ts` | main.gd rules: beacon chain, CROWN_INDEX 8, regions + cards, STORY, `diff()`, Echo regen/income (`regen × timeScale`), Hush rate per beacon, strays + Gathering Fire, shades spawning, unbury, win / endless / lose, maxClimb, tips, save & continue | `state`, `beacons`, `echo`, `echoMax`, `spendEcho`, `serializeRun`, `restoreRun` |
+| `Beacon.ts` | beacon.gd (+ beam.gdshader): cairn, brazier, fire, embers, light | `beacons.list[i]` |
+| `Hush.ts` | hush.gd: rise, surge, recede → `game.hushLevel` | `hush` |
+| `Dangers.ts` | dangers.gd: surges, blizzards, gusts, lightning, cracked ledges, timed avalanches (never from edits) | `dangers` (`speedFactor()` for pilgrims) |
+| `Shades.ts` | shade.gd (+ shade_cloak.gdshader) | `shades` |
+| `Boulders.ts` | boulders.gd on **jolt-physics** (WASM, loaded in the background) | `boulders` (`obstacles()`, `boulder:settled`) |
+| `Weather.ts` | weather.gd: GPU snow box + mist billboards | `weather` |
+| `Fx.ts` | fx.gd replacement: GPU particle rings + `LightPool` (fixed PointLights) | `fx` (`fx.burst`, `fx.lights.request`) |
+| `Shrines.ts` | extras/shrines.gd | `shrines` |
+| `props.ts` | rock_mesh.gd, prop_meshes.gd, rock.gdshader, crack/scorch textures | |
+| `PilgrimStub.ts` | **stub** of section A's `game.pilgrims` (only if absent) | |
+
+Hitch rules followed here: every material and the light pool exist before `Renderer.precompile` (a warm-up
+group is in the scene during precompile); point lights are never added mid-game (the pool's lights only
+change intensity); beacon meshes, boulder scattering and the checkpoint run as frame-spread jobs
+(`Clock.queue`); Jolt terrain tiles are built ≤ ~3 ms per frame and only around moving boulders.
+Run flow: `world:ready` → `run:ready` (title) → `state.begin()` (or the first edit) → `run:begin` …
+`beacon:lit` → 9 s of singing → `beacon:next` + `run:checkpoint` → … `game:over {victory}`.
+Continue: `restoreRun(d)` reloads the page into the checkpoint (sessionStorage), like Godot reloading the scene.
+Tests: `node scripts/systems-test.mjs phone|desktop shots http://localhost:4180/`, `scripts/systems-gallery.mjs`.
+
 ## What remains to port (file by file)
 
 Godot sources are in `../scripts`, `../shaders`, `../assets`. Suggested order: pilgrims+navmesh → beacons
