@@ -44,6 +44,9 @@ var _undo: Array[Dictionary] = []  # last edits: {tiles: [[origin, buf]], cost, 
 var _flat_y := 0.0  # Flatten: the height where the stroke began
 ## Touch (extras/touch_controls.gd): while two or more fingers are down the camera moves and nothing is edited.
 var touch_block := false
+## Move mode (phones start in it): dragging only moves the camera; nothing on the mountain changes.
+## Picking a tool in the tool bar leaves Move mode; the Move button returns to it.
+var nav_mode := false
 ## On touch screens a brush waits this long after the finger lands, so a camera gesture never digs a hole.
 var touch_hold := 0.15 if DisplayServer.is_touchscreen_available() else 0.0
 var _press_age := 0.0
@@ -162,6 +165,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if mb.pressed and _click_pilgrim(mb.position):
 					get_viewport().set_input_as_handled()
 					return
+				if nav_mode:
+					return  # Move mode: look, never shape
 				if tool == Tool.BRIDGE or tool == Tool.TUNNEL or tool == Tool.STAIRS:
 					if mb.pressed and _hit:
 						_bridge_start = _hit_pos
@@ -329,7 +334,7 @@ func _update_cursor(space: PhysicsDirectSpaceState3D) -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 	var hit := space.intersect_ray(q)
 	_hit = not hit.is_empty()
-	var show: bool = _hit and not game._args.has("shot")
+	var show: bool = _hit and not game._args.has("shot") and not nav_mode
 	cursor.visible = show
 	cursor_glow.visible = show
 	if not _hit:

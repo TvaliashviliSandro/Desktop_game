@@ -144,7 +144,7 @@ func _place() -> void:
 	_dock.reset_size()
 	var sz := _dock.get_combined_minimum_size()
 	# left edge, under the status panel (tips and lessons use the right side, the tool bar the bottom)
-	_dock.position = Vector2(22.0, maxf(270.0, _root.size.y * 0.5 - sz.y * 0.5 + 40.0))
+	_dock.position = Vector2(22.0, 240.0 if folded else maxf(270.0, _root.size.y * 0.5 - sz.y * 0.5 + 40.0))
 
 
 func _speed_node() -> Node:

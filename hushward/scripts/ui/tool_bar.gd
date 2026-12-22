@@ -43,6 +43,7 @@ func _gui_input(event: InputEvent) -> void:
 	var i := int((p.x - PAD) / (TILE.x + GAP))
 	if p.x >= PAD and i < n and p.x - PAD - i * (TILE.x + GAP) <= TILE.x:
 		game.spirit.tool = i
+		game.spirit.nav_mode = false  # picking a tool means: shape the land
 	else:
 		var bx := PAD + n * (TILE.x + GAP) + 18.0
 		if p.x >= bx:
@@ -70,7 +71,7 @@ func _process(delta: float) -> void:
 		_last_tool = tool
 	_flash = maxf(0.0, _flash - delta * 2.5)
 	for i in Spirit.TOOL_NAMES.size():
-		_lift[i] = lerpf(_lift[i], 1.0 if i == tool else 0.0, minf(1.0, delta * 12.0))
+		_lift[i] = lerpf(_lift[i], 1.0 if i == tool and not game.spirit.nav_mode else 0.0, minf(1.0, delta * 12.0))
 	var rr: float = lerpf(9.0, 34.0, clampf((game.spirit.radius - R_MIN) / (R_MAX - R_MIN), 0.0, 1.0))
 	_ring_r = lerpf(_ring_r, rr, minf(1.0, delta * 12.0))
 	queue_redraw()
@@ -85,12 +86,13 @@ func _draw() -> void:
 	var tool: int = game.spirit.tool
 	var x := PAD
 	for i in Spirit.TOOL_NAMES.size():
-		_draw_tile(i, Rect2(x, top + PAD - _lift[i] * 10.0, TILE.x, TILE.y), i == tool)
+		_draw_tile(i, Rect2(x, top + PAD - _lift[i] * 10.0, TILE.x, TILE.y), i == tool and not game.spirit.nav_mode)
 		x += TILE.x + GAP
 	x += 8.0
 	draw_line(Vector2(x, top + 22), Vector2(x, bar.end.y - 22), Color(1, 1, 1, 0.08), 1.0)
 	_draw_brush(Rect2(x + 10, top + PAD, BRUSH_W, TILE.y), tool)
-	_draw_cost_pill(tool, PAD + tool * (TILE.x + GAP) + TILE.x * 0.5, top + PAD - _lift[tool] * 10.0 - 12.0)
+	if not game.spirit.nav_mode:
+		_draw_cost_pill(tool, PAD + tool * (TILE.x + GAP) + TILE.x * 0.5, top + PAD - _lift[tool] * 10.0 - 12.0)
 
 
 func _draw_tile(i: int, r: Rect2, sel: bool) -> void:

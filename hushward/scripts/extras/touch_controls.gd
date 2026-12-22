@@ -8,6 +8,7 @@ extends Node
 
 var game: Node
 var _touches := {}  # finger index -> position
+var _owned := {}  # finger indices that started on a stick or button (extras/touch_sticks.gd)
 var _last_mid := Vector2.ZERO
 var _last_dist := 0.0
 var _last_ang := 0.0
@@ -24,6 +25,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
+		var sticks: Node = game.get_node_or_null("extra_touch_sticks")
+		if t.pressed and sticks and sticks.owns(t.position):
+			_owned[t.index] = true
+			return
+		if not t.pressed and _owned.has(t.index):
+			_owned.erase(t.index)
+			return
 		if t.pressed:
 			_touches[t.index] = t.position
 		else:
@@ -37,8 +45,18 @@ func _input(event: InputEvent) -> void:
 			sp.touch_block = false
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
+		if _owned.has(d.index):
+			return
 		_touches[d.index] = d.position
 		if _touches.size() < 2:
+			if sp.nav_mode and _touches.size() == 1:
+				# Move mode: one finger drags the land under it (pan); nothing is edited
+				sp.following = false
+				sp.follow_target = null
+				var r := Vector3.RIGHT.rotated(Vector3.UP, sp._yaw_s)
+				var f := Vector3.FORWARD.rotated(Vector3.UP, sp._yaw_s)
+				sp.focus += (-r * d.relative.x + f * d.relative.y) * sp._dist_s * 0.0022
+				get_viewport().set_input_as_handled()
 			return
 		var keys := _touches.keys()
 		var a: Vector2 = _touches[keys[0]]

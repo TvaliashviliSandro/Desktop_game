@@ -68,6 +68,12 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22: user tested the phone build: "terrible" (camera, glitching graphics)
+- Fixes: phones now use the OpenGL (gl_compatibility) renderer instead of Vulkan Mobile (glitches); Move mode
+  (spirit.nav_mode, default on phones: drags only move the camera); two analog sticks + Move button
+  (extras/touch_sticks.gd); dock folded on phones. Songs 09-11, 14-17 reworked to sound distinct (12, 13 kept).
+- User said: if it doesn't get good, rewrite as a web game. Wait for their verdict on this build first.
+
 ### 2026-12-22 ~00:20 UTC: hourly check-in: phone CPU budget
 - --mobile --fps-report (headless, bot playing): whole main-thread frame 3.6 ms here. A mid-range phone CPU is
   roughly 3-5x slower -> ~11-18 ms, inside the 33 ms budget at 30 fps. (Performance TIME_PROCESS read 14.5 ms,
