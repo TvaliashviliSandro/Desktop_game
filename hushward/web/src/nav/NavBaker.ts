@@ -116,6 +116,11 @@ export class NavBaker {
 
   private async initDetour(): Promise<void> {
     await recastInit(recastWasm);
+    // Grow the wasm heap once, now (behind the loading screen): growing it later, when a tile is added
+    // mid-journey, copies the whole heap on the main thread (the 10-20 ms addTile frames).
+    const pre = new UnsignedCharArray();
+    pre.resize(32 << 20);
+    pre.destroy();
     const nm = new NavMesh();
     const params = NavMeshParams.create({ orig: { x: 0, y: 0, z: 0 }, tileWidth: TILE, tileHeight: TILE, maxTiles: MAX_TILES, maxPolys: 1 << 13 });
     if (!nm.initTiled(params)) throw new Error('navmesh init failed');
