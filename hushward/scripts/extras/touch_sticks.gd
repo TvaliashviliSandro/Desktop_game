@@ -145,8 +145,8 @@ func _process(delta: float) -> void:
 	if not on:
 		return
 	var show: bool = game.started and not game.game_over and not get_tree().paused
-	move_stick.visible = show
-	look_stick.visible = show
+	move_stick.visible = false  # user: the sticks are not needed (one-finger drag + pinch do the job)
+	look_stick.visible = false
 	move_btn.visible = show
 	if not show:
 		return
