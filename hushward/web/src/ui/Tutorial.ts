@@ -108,6 +108,9 @@ export class Tutorial {
     const g = ext(this.game);
     const st = g.state;
     if (this.done || !st?.started) return;
+    // the game-over / victory screen owns the screen: no lesson card over it
+    this.root.classList.toggle('hold', !!st.gameOver);
+    if (st.gameOver) return;
     this.t += dt;
     if (this.step < 0) {
       if (this.t > 2) this.show(0);

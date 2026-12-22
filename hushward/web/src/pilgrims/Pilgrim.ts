@@ -453,8 +453,9 @@ export class Pilgrim {
     const p = this.position;
     if (!w.isEditable(p.x, p.z)) return;
     if (w.sdf(p.x, p.y + 1.0, p.z) < -0.4) {
-      if (this.hasSafe) p.copy(this.lastSafe);
-      else p.y = w.surfaceY(p.x, p.z, p.y + 60) + 0.1;
+      // inside rock: back to the last safe spot if it is still open, else up to the open air above
+      if (this.hasSafe && w.sdf(this.lastSafe.x, this.lastSafe.y + 1.0, this.lastSafe.z) > 0.1) p.copy(this.lastSafe);
+      else if (!this.unbury()) p.y = w.surfaceY(p.x, p.z, p.y + 60) + 0.1;
       this.velocity.set(0, 0, 0);
       this.fallStartV = 0;
       this.onFloor = true;
@@ -464,21 +465,23 @@ export class Pilgrim {
     }
   }
 
-  /** main.gd unbury: ground grew around our feet: lift to the surface (reads voxels directly). */
-  unbury(): void {
+  /** main.gd unbury: ground grew around us (Raise, Bridge, a tunnel's spoil): lift to the first spot above
+   *  where both the feet and the chest are in the open. Reads the voxels directly. */
+  unbury(): boolean {
     const w = this.mgr.world;
     const p = this.position;
-    const base = p.y + 0.35;
-    if (w.sdf(p.x, base, p.z) >= -0.1) return;
-    for (let y = base; y < base + 16; y += 0.25) {
-      if (w.sdf(p.x, y, p.z) > 0.2) {
-        p.y = y + 0.1;
+    if (w.sdf(p.x, p.y + 0.35, p.z) >= -0.1 && w.sdf(p.x, p.y + 1.1, p.z) >= -0.1) return false;
+    for (let y = p.y + 0.25; y < p.y + 24; y += 0.25) {
+      if (w.sdf(p.x, y + 0.35, p.z) > 0.15 && w.sdf(p.x, y + 1.2, p.z) > 0.15) {
+        const g = this.groundBelow(p.x, p.z, y + 0.35, y - 1);
+        p.y = g === g ? g : y;
         this.velocity.set(0, 0, 0);
         this.fallStartV = 0;
-        this.onFloor = false;
-        return;
+        this.onFloor = g === g;
+        return true;
       }
     }
+    return false;
   }
 
   private onHardLanding(h: number): void {

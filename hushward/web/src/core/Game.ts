@@ -136,6 +136,9 @@ export class Game {
     this.ready = true;
     await this.renderer.precompile().catch(() => {});
     for (const s of this.systems) await s.start?.(this);
+    // systems add objects in start() (and the rules port builds the camp): compile what they brought now,
+    // still behind the loading screen, instead of on the first frame that draws it
+    await this.renderer.precompile().catch(() => {});
     this.events.emit('world:ready', {});
   }
 

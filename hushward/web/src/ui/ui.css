@@ -520,6 +520,7 @@ kbd, .keys kbd {
 }
 .tutorial.show { opacity: 1; visibility: visible; transition: opacity 0.5s; }
 .tutorial.show.yield { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
+.tutorial.show.hold { opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0s 0.3s; }
 .tutorial .tp { font-size: max(10px, calc(12 * var(--k))); color: #ffc773; letter-spacing: 1px; }
 .tutorial .tt { font-size: max(16px, calc(21 * var(--k))); font-weight: 600; color: #f5f2e6; }
 .tutorial .tb { font-size: max(13px, calc(15 * var(--k))); color: #c7d1eb; line-height: 1.5; }
