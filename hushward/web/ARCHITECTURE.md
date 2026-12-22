@@ -74,7 +74,12 @@ src/
   game/
     Tools.ts              spirit.gd tools (8), stroke pay-by-change, drag preview + cost, undo, cancel/refund
     Economy.ts            Echo (stub with main.gd numbers)
-  ui/UI.ts, ui.css        DOM overlay root: Echo dial, tool bar, dock, message line, cost label, loading, debug
+  ui/                     the interface (section C): UI.ts root + Status, Compass, Indicators, ToolBar, Dock (+ speed
+                          pill), Messages (caption, tip cards, region card), Screens (title, game over), PauseMenu,
+                          Tutorial, HowTo; kit.ts = ui_kit.gd/ui_art.gd icons as SVG; ui.css
+  audio/                  Audio.ts (WebAudio graph: master, choir, wind, sfx, Hush muffle), MusicDeck.ts (playlist)
+  meta/                   contract.ts (typed view of game.state / pilgrims / beacons + their events), Settings,
+                          Features, GameSpeed, SaveGame (+ best run), Phone (Capacitor back button / background), stubs
 ```
 
 ### Coordinates and units
@@ -185,6 +190,34 @@ callbacks. `panPixels`, `panWorld`, `orbit`, `zoom`, `tilt`, `twist`, `moveInput
 `env(safe-area-inset-*)` (viewport-fit=cover). Touch targets ≥ 44-48 px. Add HUD components as small classes
 that take `game` and subscribe to events; keep DOM writes to changes (not every frame) where possible.
 
+The interface is the Godot HUD (hud.gd, ui/*, pause_menu.gd, extras/buttons.gd, game_speed.gd, tutorial.gd) in
+HTML/CSS/SVG. Sizes are Godot design px × `--k` (CSS px per design px = min(h/720, w/1600), set on resize), with
+floors for readable text; `#ui.touch` / `#ui.small` switch the phone layout (compact dock, ≥ 48 px tiles,
+Stop/Go above the bar, title and menus reflowed). Per frame only transforms/opacity/text change; the edge-marker
+safe area is measured twice a second. `window.hushUI` is the UI (tests).
+
+- Reads gameplay through `meta/contract.ts` (`ext(game).state`, `.pilgrims`, `.beacons`, `.guides`, `.walkView`)
+  and `onExt(game, 'tip' | 'story' | 'region:changed' | 'game:over' | 'beacon:next' …)`, so core files never
+  change for it. Missing pieces get guarded stubs at `world:ready` (`meta/stubs.ts`: `game.state` only);
+  `?uidemo` adds a mock run (pilgrims, beacon, guide lanterns, a tip) for screenshots.
+- Exposes `game.features.enabled(id)` (Pause > Experimental switches, applied after Restart),
+  `game.audio.sfx(name, db, pitch)` (also the `sfx` event) and `game.hud.message(text, s)`.
+- Game speed sets `game.timeScale` (1/2/3×; 1× before the start, in the menu and on game over). Pause sets
+  `game.paused`. Settings: quality (saved, read by Quality.ts on the next start), difficulty → `state.difficulty`,
+  volume, music, sensitivity → `rig.sensitivity`, fullscreen (web only).
+- Save & continue: localStorage `hushward_save` written when `beacon:next` follows a lit beacon (state.serializeRun
+  + pilgrims.serialize + summary); Continue calls `state.restoreRun(run, pilgrims)` then `state.begin()` (and
+  spawns the saved pilgrims itself if restoreRun didn't). Erased on game over. Without a checkpoint the save's
+  terrain edits are cleared before Game.init loads them.
+- Audio: music streams through two `<audio>` elements (MediaElementSource) with 5.5 s crossfades and the next song
+  prefetched 20 s ahead; wavs decode after `world:ready`. The context unlocks on the first tap and suspends in
+  the background.
+- Phone: Capacitor `@capacitor/app` back button toggles the pause menu; `visibilitychange`/`appStateChange` pause
+  the game and audio.
+
+Tests: `node scripts/ui-test.mjs phone|desktop` (functional checks, PORT env = preview port) and
+`node scripts/ui-shots.mjs all shots` (every screen, phone emulation + 1600×900).
+
 ## What remains to port (file by file)
 
 Godot sources are in `../scripts`, `../shaders`, `../assets`. Suggested order: pilgrims+navmesh → beacons
@@ -205,7 +238,7 @@ Godot sources are in `../scripts`, `../shaders`, `../assets`. Suggested order: p
 | `weather.gd` | `fx/Weather.ts` | snowfall (Points, follows camera), Hush wisps. Phone: fewer particles. |
 | `far_lands.gd` | — | replaced by the coarse LOD levels (same generator). Grass/forest scattering, if wanted, in a worker with InstancedMesh. |
 | `fx.gd` (Effekseer) | `fx/Fx.ts` | simple three Points/sprite bursts (dig dust, beacon ignition, sparks); `assets/effects` are Effekseer files (not usable directly). |
-| `audio.gd` | `audio/Audio.ts` | WebAudio: music playlist `assets/music/05..17*.ogg` (04 victory only; 01-03 retired, not synced), choir voices `assets/audio/voice_*.wav`, sfx (`sfx` event: rumble, grind, bell, wind, quiet), muffling near the Hush (low-pass). Unlock on first touch (mobile autoplay rules). |
+| `audio.gd` (done) | `audio/Audio.ts` | WebAudio: music playlist `assets/music/05..17*.ogg` (04 victory only; 01-03 retired, not synced), choir voices `assets/audio/voice_*.wav`, sfx (`sfx` event: rumble, grind, bell, wind, quiet), muffling near the Hush (low-pass). Unlock on first touch (mobile autoplay rules). |
 | `hud.gd` + `ui/*.gd` | `ui/*` components | status cluster (Echo arc, lanterns, beacons lit, Hush gauge), compass, indicators, tips, tool bar art, how-to cards; `ui_kit.gd` palette. |
 | `pause_menu.gd` | `ui/PauseMenu.ts` | settings (quality, volumes, sensitivity → `rig.sensitivity`), restart, how to play. Android back button → pause (Capacitor App plugin). |
 | `save_game.gd` | `game/SaveGame.ts` | checkpoint JSON in localStorage/IndexedDB: seed, `rng.stateValue`, beacon index, pilgrims, Echo, difficulty; terrain edits already persist via `world.persistence` (use the same `save` id; `clear()` on game over). |

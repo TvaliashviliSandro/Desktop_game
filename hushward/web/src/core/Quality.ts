@@ -41,7 +41,7 @@ export function detectQuality(): Quality {
 }
 
 function detectBase(): Quality {
-  const q = new URLSearchParams(location.search).get('quality');
+  const q = new URLSearchParams(location.search).get('quality') ?? safeGet('hushward_quality'); // saved by Pause > Settings
   const level: QualityLevel = q === 'phone' || q === 'high' ? q : isTouchDevice() ? 'phone' : 'high';
   const cores = navigator.hardwareConcurrency || 4;
   if (level === 'phone') {
@@ -58,4 +58,12 @@ function detectBase(): Quality {
     workers: Math.max(2, Math.min(4, cores - 1)), targetFps: 60,
     adaptiveResolution: false, minRenderScale: 0.75,
   };
+}
+
+function safeGet(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
 }
