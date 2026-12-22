@@ -45,8 +45,18 @@ export class CameraRig {
   readonly pivot = new THREE.Vector3();
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
+  private tmp3 = new THREE.Vector3();
+  private tmp4 = new THREE.Vector3();
+  private tmp5 = new THREE.Vector3();
   /** smoothed spring-arm length: pulls in at once (never inside rock), lets out gently (no jitter on slopes) */
   private armS = -1;
+  /** low-passed ground height under the focus (bumps never make the view bob or twitch) */
+  private groundS = NaN;
+  /** Touch: the focus height follows the (smoothed) ground both ways, so panning downhill never leaves the
+   *  view floating; desktop keeps spirit.gd's "only push up" (Shift/Ctrl fly). */
+  hugGround = false;
+  /** extra downward pitch (rad) that lifts the camera over a hill behind it (touch) */
+  private pitchAdj = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, readonly world: World) {}
 
@@ -86,6 +96,29 @@ export class CameraRig {
     this.focus.z += dz;
   }
 
+  /** Touch pan on a horizontal plane at the focus height: screen pixels → metres with the pinhole
+   *  scale at the screen centre (so the ground under the middle of the screen follows the finger), the
+   *  forward part stretched by the view's tilt. Smooth and predictable (no raycast of bumpy ground). */
+  panScreen(dx: number, dy: number, viewH: number): void {
+    this.stopFollowing();
+    const k = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * this.distS) / Math.max(200, viewH);
+    const kf = k / Math.max(0.4, Math.sin(-this.pitchS));
+    this.focus.addScaledVector(this.right(this.tmp), -dx * k).addScaledVector(this.forward(this.tmp2), dy * kf);
+  }
+
+  /** Zoom by `factor` toward a world point (pinch midpoint), on the horizontal plane. */
+  zoomToward(factor: number, px: number, pz: number): void {
+    const before = this.distance;
+    this.zoom(factor);
+    const f = this.distance / before;
+    if (f === 1 || this.following) return; // following: zoom around the group, keep following
+    let ox = px - this.focus.x, oz = pz - this.focus.z;
+    const m = Math.hypot(ox, oz), cap = this.distS * 1.2;
+    if (m > cap) { ox *= cap / m; oz *= cap / m; }
+    this.focus.x += ox * (1 - f);
+    this.focus.z += oz * (1 - f);
+  }
+
   orbit(dx: number, dy: number): void {
     this.yaw -= dx * 0.0045 * this.sensitivity;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0035 * this.sensitivity, this.minPitch, this.maxPitch);
@@ -101,6 +134,21 @@ export class CameraRig {
 
   twist(dAngle: number): void {
     this.yaw -= dAngle * this.sensitivity;
+  }
+
+  /** unit arm direction for the smoothed yaw / pitch, tilted down by `adj` more */
+  private armDir(adj: number, out: THREE.Vector3): THREE.Vector3 {
+    const pe = Math.max(this.minPitch, this.pitchS - adj);
+    const cp = Math.cos(pe);
+    return out.set(cp * Math.sin(this.yawS), -Math.sin(pe), cp * Math.cos(this.yawS));
+  }
+
+  /** free arm length along dir (the probe starts 1.2 m out: on a steep slope the pivot itself sits
+   *  within the probe radius, which used to collapse the arm onto the focus for a moment) */
+  private armFree(dir: THREE.Vector3): number {
+    const start = this.tmp4.copy(this.pivot).addScaledVector(dir, 1.2);
+    const end = this.tmp5.copy(this.pivot).addScaledVector(dir, this.distS);
+    return 1.2 + this.world.sweep(start, end, 0.6);
   }
 
   update(dt: number): void {
@@ -121,42 +169,58 @@ export class CameraRig {
       if (p) this.focus.copy(p);
     }
     // free camera: anywhere, but the focus never goes into the mountain. Look for ground just below the
-    // focus only, so flying under a bridge or overhang doesn't pop it on top.
-    if (this.world.isEditable(this.focus.x, this.focus.z)) {
-      const g = this.world.surfaceY(this.focus.x, this.focus.z, this.focus.y + 1);
-      if (this.focus.y < g + 0.5) this.focus.y = g + 0.5;
-      for (let i = 0; i < 120 && this.world.sdf(this.focus.x, this.focus.y + 0.5, this.focus.z) < 0; i++) this.focus.y += 0.5;
-    } else {
-      const g = this.world.groundHeight(this.focus.x, this.focus.z);
-      if (this.focus.y < g + 0.5) this.focus.y = g + 0.5;
-    }
+    // focus only, so flying under a bridge or overhang doesn't pop it on top. The ground height is
+    // low-passed (no per-frame snapping to bumps); the pivot (+1.5) is still kept out of rock.
+    const editable = this.world.isEditable(this.focus.x, this.focus.z);
+    const g = editable ? this.world.surfaceY(this.focus.x, this.focus.z, this.focus.y + (this.hugGround ? 6 : 1)) : this.world.groundHeight(this.focus.x, this.focus.z);
+    if (!Number.isFinite(this.groundS) || Math.abs(g - this.groundS) > 40) this.groundS = g;
+    else this.groundS += (g - this.groundS) * (1 - Math.exp(-dt * 5));
+    const floor = Math.max(this.groundS + 0.5, g - 0.9);
+    if (this.hugGround && !this.following) this.focus.y = floor;
+    else if (this.focus.y < floor) this.focus.y = floor;
+    if (editable) for (let i = 0; i < 120 && this.world.sdf(this.focus.x, this.focus.y + 0.5, this.focus.z) < 0; i++) this.focus.y += 0.5;
 
     if (!this.ready) this.snap();
     const kPos = 1 - Math.exp(-dt * (this.following ? 3.5 : 9.0));
     const kRot = 1 - Math.exp(-dt * 12.0);
     const kZoom = 1 - Math.exp(-dt * 8.0);
     // height eases more slowly than x/z, so dragging over bumpy ground doesn't make the view bob;
-    // it still rises quickly if the smoothed focus would end up inside the slope
+    // it rises faster (still eased) when the smoothed focus is below the target
     const yS = this.focusS.y;
     this.focusS.lerp(this.focus, kPos);
-    const kY = 1 - Math.exp(-dt * (this.following ? 3.0 : 4.0));
+    const below = this.focus.y > yS;
+    const kY = 1 - Math.exp(-dt * (below ? 7.0 : this.following ? 3.0 : 4.0));
     this.focusS.y = yS + (this.focus.y - yS) * kY;
-    if (this.focusS.y < this.focus.y - 1.2) this.focusS.y = this.focus.y - 1.2; // pivot (+1.5) stays out of rock
+    if (this.focusS.y < this.focus.y - 4) this.focusS.y = this.focus.y - 4; // far behind (teleport): catch up
     this.yawS = lerpAngle(this.yawS, this.yaw, kRot);
     this.pitchS += (this.pitch - this.pitchS) * kRot;
     this.distS += (this.distance - this.distS) * kZoom;
 
     this.pivot.set(this.focusS.x, this.focusS.y + 1.5, this.focusS.z);
     // arm direction: (0, 0, 1) pitched around X, then yawed around Y (Godot pivot/tilt/arm)
-    const cp = Math.cos(this.pitchS), sp = Math.sin(this.pitchS);
-    const dir = this.tmp.set(0, -sp, cp);
-    dir.set(dir.z * Math.sin(this.yawS), dir.y, dir.z * Math.cos(this.yawS));
-    const want = this.tmp2.copy(this.pivot).addScaledVector(dir, this.distS);
-    // spring arm (probe radius 0.6, margin 0.5): stop short of rock
-    const len = this.world.sweep(this.pivot, want, 0.6);
-    const armWant = len < this.distS ? Math.max(0.3, len - 0.5) : this.distS;
-    if (this.armS < 0 || armWant < this.armS) this.armS = armWant;
-    else this.armS += (armWant - this.armS) * (1 - Math.exp(-dt * 3.0));
+    const dir = this.armDir(this.pitchAdj, this.tmp);
+    const len = this.armFree(dir);
+    if (this.hugGround) {
+      // touch: a hill or ridge behind the group tilts the view up over it (eased) instead of pulling the
+      // arm in through it in one jump; it relaxes only once a slightly lower view is clear too
+      let want = this.pitchAdj;
+      if (len < this.distS - 0.3) want = Math.min(1.1, this.pitchAdj + 0.15);
+      else if (this.pitchAdj > 0 && this.armFree(this.armDir(Math.max(0, this.pitchAdj - 0.12), this.tmp3)) >= this.distS - 0.3) want = Math.max(0, this.pitchAdj - 0.1);
+      this.pitchAdj += (want - this.pitchAdj) * (1 - Math.exp(-dt * (want > this.pitchAdj ? 3 : 1.2)));
+    } else this.pitchAdj = 0;
+    // spring arm (probe radius 0.6): eased both ways, so slopes, ridges and tilting never make the view
+    // jump. It starts pulling in 1.5 m before the rock (touch: only once tilting up can't clear it).
+    // Hard clamp only if the camera itself would be in / touching rock.
+    const tilting = this.hugGround && this.pitchAdj < 1.05 && this.pitchS - this.pitchAdj > this.minPitch;
+    const armWant = len < this.distS && !tilting ? Math.max(0.3, len - 1.5) : this.distS;
+    if (this.armS < 0) this.armS = armWant;
+    else this.armS += (armWant - this.armS) * (1 - Math.exp(-dt * (armWant < this.armS ? 10.0 : 3.0)));
+    if (this.armS > this.distS) this.armS = this.distS;
+    for (let i = 0; i < 80 && this.armS > 0.3; i++) {
+      const c = this.tmp2.copy(this.pivot).addScaledVector(dir, this.armS);
+      if (this.world.sdf(c.x, c.y, c.z) > 0.45) break;
+      this.armS = Math.max(0.3, this.armS - 0.5);
+    }
     const arm = this.armS;
     this.camera.position.copy(this.pivot).addScaledVector(dir, arm);
     this.camera.lookAt(this.pivot);
