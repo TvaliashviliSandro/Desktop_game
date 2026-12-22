@@ -28,7 +28,7 @@ const RINGS: number[][] = [
   [ToolId.STAIRS, ToolId.LANTERN, ToolId.CARVE],
   [ToolId.RAISE, ToolId.SMOOTH, ToolId.FLATTEN],
 ];
-const RING_R = [100, 168, 236];
+const RING_R = [100, 176, 252];
 
 export interface PhoneHooks {
   menu(): void;
@@ -69,6 +69,7 @@ export class PhoneHud {
   private last: Record<string, string> = {};
   fanOpen = false;
   sheetOpen = false;
+  private slots: { b: HTMLButtonElement; a: number; r: number }[] = [];
 
   constructor(private game: Game, parent: HTMLElement, private speed: GameSpeed, private hooks: PhoneHooks) {
     const root = (this.root = el('div', 'phone', parent));
@@ -141,13 +142,22 @@ export class PhoneHud {
         // a quarter circle from straight left (180°) to straight up (270°), around the button
         const a = Math.PI + (i / (ring.length - 1)) * (Math.PI / 2);
         const b = button('fitem', this.fan, `${svg(t < 0 ? MOVE_ICON : toolIcon(t))}<span>${t < 0 ? 'Move' : TOOL_NAMES[t]}</span>`, () => this.pick(t));
-        b.style.setProperty('--x', `${Math.round(Math.cos(a) * r)}px`);
-        b.style.setProperty('--y', `${Math.round(Math.sin(a) * r)}px`);
+        this.slots.push({ b, a, r });
         b.style.setProperty('--tc', t < 0 ? C.cold : TOOL_HEX[t]);
         b.style.setProperty('--d', `${(ri * 3 + i) * 16}ms`);
         this.items.set(t, b);
       });
     });
+    // short screens: the fan shrinks so its top item stays clear of the ⋯ button
+    const place = (): void => {
+      const k = Math.max(0.8, Math.min(1, (window.innerHeight - 140) / RING_R[2]));
+      for (const { b, a, r } of this.slots) {
+        b.style.setProperty('--x', `${Math.round(Math.cos(a) * r * k)}px`);
+        b.style.setProperty('--y', `${Math.round(Math.sin(a) * r * k)}px`);
+      }
+    };
+    place();
+    window.addEventListener('resize', place);
     const bs = el('div', 'fsize panel', this.fan);
     button('bkey', bs, '−', () => this.game.tools.setRadius(this.game.tools.radius - 0.5));
     this.size = el('span', 'bsize', bs, '2.5 m');

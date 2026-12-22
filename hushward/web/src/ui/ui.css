@@ -253,6 +253,7 @@ kbd, .keys kbd {
 .edge .disc svg { width: 30px; height: 30px; transform: translateY(2px); }
 .edge::before { content: ''; position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; } /* 60 px hit area */
 .edge .arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.edge .pill, .edge .arrow { pointer-events: none !important; } /* only the disc is a button: a drag that starts on a label still moves the view */
 .edge .arrow::after {
   content: ''; position: absolute; left: 25px; top: -9px;
   border: 9px solid transparent; border-left: 12px solid var(--kc); border-right: 0;
@@ -666,7 +667,7 @@ kbd, .keys kbd {
 .part svg { width: 100%; height: 100%; }
 .pspace { flex: 1; }
 .pleft .btn { width: 100%; }
-.phint { text-align: center; font-size: max(11px, calc(13 * var(--k))); color: var(--text-faint); letter-spacing: 0.04em; }
+.pmhint { text-align: center; font-size: max(11px, calc(13 * var(--k))); color: var(--text-faint); letter-spacing: 0.04em; }
 .pright { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: calc(30 * var(--k)) calc(36 * var(--k)) 0; gap: calc(22 * var(--k)); }
 .ptabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .tab {
@@ -883,7 +884,7 @@ kbd, .keys kbd {
 }
 .phush .track { position: relative; width: 5px; flex: 1; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .phush .fill { position: absolute; inset: 0; background: currentColor; opacity: 0.75; transform-origin: 50% 100%; transform: scaleY(0); transition: transform 0.3s; }
-.phush span { font-size: 10px; font-weight: 700; text-shadow: 0 0 4px #000; white-space: nowrap; }
+.phush span { font-size: 11px; font-weight: 700; text-shadow: 0 0 4px #000; white-space: nowrap; }
 .phush.d1 { color: #c9c3c0; }
 .phush.d2 { color: var(--warm); }
 .phush.d3 { color: var(--danger); animation: dangercol 0.9s ease-in-out infinite; }
@@ -949,7 +950,7 @@ kbd, .keys kbd {
   transition: opacity 0.16s, transform 0.18s cubic-bezier(.3, .7, .4, 1);
 }
 .fitem svg { width: 28px; height: 28px; }
-.fitem span { position: absolute; top: calc(100% + 1px); left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--text); text-shadow: 0 0 4px #000, 0 0 2px #000; white-space: nowrap; }
+.fitem span { position: absolute; top: calc(100% + 1px); left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--text); text-shadow: 0 0 4px #000, 0 0 2px #000; white-space: nowrap; }
 .fan.open .fitem { opacity: 1; transform: translate(var(--x), var(--y)); pointer-events: auto; transition-delay: var(--d); }
 .fitem.sel { background: color-mix(in srgb, var(--tc) 30%, rgba(12, 15, 24, 0.95)); border: 2.5px solid var(--tc); box-shadow: 0 0 14px color-mix(in srgb, var(--tc) 50%, transparent); }
 .fitem.broke { opacity: 0.45 !important; }
@@ -1023,3 +1024,6 @@ kbd, .keys kbd {
 #ui.touch .cost-label { font-size: 14px; }
 /* closed menus never catch a finger (#ui button would turn their hidden buttons back on) */
 #ui .fan:not(.open) button, #ui .psheet:not(.open) button, #ui .pconfirm:not(.show) button { pointer-events: none; }
+
+/* touch screens of any size (tablets too): every menu button is a full finger target */
+#ui.touch .pause .btn, #ui.touch .pause .tab, #ui.touch .over .btn { min-height: 48px; }

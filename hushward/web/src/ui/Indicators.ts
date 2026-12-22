@@ -150,7 +150,10 @@ export class Indicators {
       if (pr.on) {
         this.beaconEdge.e.style.display = 'none';
         this.beaconOn.style.display = '';
-        this.beaconOn.style.transform = `translate3d(${pr.x.toFixed(1)}px,${(pr.y - 26 + Math.sin(this.t * 2.2) * 4).toFixed(1)}px,0)`;
+        // the diamond + its pill (~150 × 60 px above the point) never sit under a button: drop below it
+        let y = pr.y;
+        for (const r of this.avoid) if (r.width && pr.x + 80 > r.left && pr.x - 80 < r.right && y - 70 < r.bottom && y + 6 > r.top) y = Math.max(y, r.bottom + 72);
+        this.beaconOn.style.transform = `translate3d(${pr.x.toFixed(1)}px,${(y - 26 + Math.sin(this.t * 2.2) * 4).toFixed(1)}px,0)`;
         setText(this.beaconOnLabel, label);
       } else {
         this.beaconOn.style.display = 'none';

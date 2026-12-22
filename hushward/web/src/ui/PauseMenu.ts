@@ -47,7 +47,7 @@ export class PauseMenu {
     button('btn primary', left, 'Resume', () => hooks.resume());
     button('btn', left, 'Restart', () => hooks.restart());
     if (!touch || isNative()) button('btn', left, 'Quit', () => hooks.quit());
-    el('div', 'phint', left, touch ? 'Back to resume' : 'Esc  to resume');
+    el('div', 'pmhint', left, touch ? 'Back to resume' : 'Esc  to resume');
 
     const right = el('div', 'pright', card);
     const tabs = el('div', 'ptabs', right);
