@@ -32,14 +32,10 @@ export interface Systems {
 
 declare module '../core/Game' {
   interface Game {
-    /** section B: game rules (main.gd) */
-    state: Run;
-    beacons: { readonly current: Beacon | null; readonly list: Beacon[] };
+    // (state, beacons, serializeRun, restoreRun are attached at runtime and typed by meta/contract.ts)
     echo: number;
     echoMax: number;
     spendEcho(n: number): boolean;
-    serializeRun(): RunSave | null;
-    restoreRun(d: RunSave): void;
     hush: Hush;
     dangers: Dangers;
     boulders: Boulders;
@@ -76,7 +72,7 @@ export function installSystems(game: Game): Systems {
   Object.defineProperty(game, 'echoMax', { configurable: true, get: () => game.economy.echoMax, set: (v: number) => { game.economy.echoMax = v; } });
   g.spendEcho = (n: number) => game.economy.spend(n);
   g.serializeRun = () => sys.run.serializeRun();
-  g.restoreRun = (d: RunSave) => sys.run.restoreRun(d);
+  g.restoreRun = (d: RunSave, pilgrims?: unknown[]) => sys.run.restoreRun(d, pilgrims);
   Object.assign(g, { hush: sys.hush, dangers: sys.dangers, boulders: sys.boulders, shades: sys.shades, weather: sys.weather, shrines: sys.shrines, fx: sys.fx });
 
   // STUB until section A lands (CONTRACT.md: guarded, in this folder)

@@ -242,7 +242,10 @@ change intensity); beacon meshes, boulder scattering and the checkpoint run as f
 (`Clock.queue`); Jolt terrain tiles are built ≤ ~3 ms per frame and only around moving boulders.
 Run flow: `world:ready` → `run:ready` (title) → `state.begin()` (or the first edit) → `run:begin` …
 `beacon:lit` → 9 s of singing → `beacon:next` + `run:checkpoint` → … `game:over {victory}`.
-Continue: `restoreRun(d)` reloads the page into the checkpoint (sessionStorage), like Godot reloading the scene.
+Continue: `state.restoreRun(run, pilgrims)` applies in place (pilgrims spawned, camera moved, the group is settled
+on the live ground once it streams in) when called before the run is set up (C's `?continue` path at
+`world:ready`); called from the title (a fresh run already on the mountain) it reloads with `?continue=1`
+(+ sessionStorage, so the camera streams the saved place first), like Godot reloading the scene.
 Tests: `node scripts/systems-test.mjs phone|desktop shots http://localhost:4180/`, `scripts/systems-gallery.mjs`.
 
 ## What remains to port (file by file)

@@ -50,7 +50,7 @@ export class Run implements System {
   gameOver = false;
   victory = false;
   /** 0 Gentle, 1 Normal, 2 Harsh */
-  difficulty: 0 | 1 | 2 = 1;
+  difficulty = 1;
   beaconsLit = 0;
   maxClimb = 0;
   lost = 0;
@@ -72,6 +72,8 @@ export class Run implements System {
   private tipT = 0;
   private tipsShown = new Set<string>();
   private loaded: RunSave | null = null;
+  /** after a Continue applied before the saved place had streamed in: lift/drop the group onto the live ground */
+  private resettle = false;
   private regionFog = REGIONS[0].fogDensity;
   private centroidV = new THREE.Vector3();
   private tmp = new THREE.Vector3();
@@ -85,7 +87,7 @@ export class Run implements System {
         if (d && d.v === 1 && d.seed === game.seed) this.loaded = d;
       }
     } catch { /* storage unavailable */ }
-    if (this.loaded) this.difficulty = this.loaded.difficulty as 0 | 1 | 2;
+    if (this.loaded) this.difficulty = this.loaded.difficulty;
     game.world.onEdited((box) => this.onTerrainEdited(box));
     onAny(game.events, 'pilgrim:arrived', ({ p }) => this.onArrived(p));
     onAny(game.events, 'pilgrim:lost', ({ p }) => this.onLost(p));
@@ -127,8 +129,16 @@ export class Run implements System {
     if (!this.loaded) {
       this.spawn.copy(g.spawn);
       this.baseY = this.spawn.y; // generated height, like Godot (before surface_y)
+    } else if (this.spawn.distanceTo(vec(this.loaded.groupPos)) > 1) {
+      // restored at world:ready without the early camera move: go there, settle the group once it streams in
+      this.baseY = this.loaded.baseY;
+      this.spawn.copy(vec(this.loaded.groupPos));
+      g.spawn.copy(this.spawn);
+      g.rig.focus.copy(this.spawn);
+      g.rig.snap();
+      this.resettle = true;
     }
-    this.spawn.y = g.world.surfaceY(this.spawn.x, this.spawn.z);
+    this.spawn.y = g.world.surfaceY(this.spawn.x, this.spawn.z, this.loaded ? this.spawn.y + 30 : NaN);
     if (!g.rig.groupCentroid) g.rig.groupCentroid = () => this.centroid();
     if (this.loaded) this.applyRestore(this.loaded);
     else {
@@ -255,8 +265,7 @@ export class Run implements System {
     if (n - 1 < STORY.length) {
       const line = STORY[n - 1];
       this.clock.after(4.8, () => {
-        this.game.events.emit('story', { text: line });
-        this.msg(line, 7);
+        this.game.events.emit('story', { text: line }); // the UI shows it (7 s)
       });
     }
     const h = this.sys.hush;
@@ -419,6 +428,11 @@ export class Run implements System {
     if (!this.started || this.gameOver) return;
 
     const grp = groupOf(g);
+    if (this.resettle && g.world.isEditable(this.spawn.x, this.spawn.z)) {
+      this.resettle = false;
+      for (const p of grp)
+        if (Math.hypot(p.position.x - this.spawn.x, p.position.z - this.spawn.z) < 12) p.position.y = g.world.surfaceY(p.position.x, p.position.z, p.position.y + 30) + 0.3;
+    }
     // Strays: lone pilgrims waiting on the mountainside join when the group passes.
     const ps = pilgrimsOf(g);
     if (ps) {
@@ -587,22 +601,28 @@ export class Run implements System {
     };
   }
 
-  /** Continue from a checkpoint. Before the run is set up it is applied directly; afterwards the page
-   *  reloads into it (like Godot's SaveGame.continue_run reloading the scene). */
-  restoreRun(d: RunSave): void {
+  /** Continue from a checkpoint (section C calls restoreRun(run, pilgrims) and then begin()).
+   *  Before the run is set up (C's ?continue path at world:ready) it is applied in place, pilgrims
+   *  included. Once a fresh run is already on the mountain (title screen Continue), the page reloads into
+   *  the checkpoint with ?continue=1, like Godot's SaveGame.continue_run reloading the scene; the camera
+   *  then streams the saved place in before the world is declared ready. */
+  restoreRun(d: RunSave, pilgrims?: unknown[]): void {
     if (!d || d.v !== 1) return;
-    if (!this.ready && !this.list.length) {
+    if (pilgrims && pilgrims.length) d = { ...d, pilgrims };
+    if (!this.ready) {
       this.loaded = d;
-      this.difficulty = d.difficulty as 0 | 1 | 2;
+      this.difficulty = d.difficulty;
+      if (this.game.ready) this.setup(); // world already streamed: apply now (pilgrims spawn here)
       return;
     }
     try {
       sessionStorage.setItem(CONTINUE_KEY, JSON.stringify(d));
-    } catch { return; }
+    } catch { /* the reload still continues through ?continue */ }
     const u = new URL(location.href);
     u.searchParams.set('seed', String(d.seed));
+    u.searchParams.set('continue', '1');
     u.searchParams.delete('autostart');
-    location.href = u.toString();
+    location.replace(u.toString());
   }
 
   /** main.gd _restore_checkpoint */
@@ -623,7 +643,7 @@ export class Run implements System {
     for (let i = 0; i < ids.length; i++) {
       const a = (Math.PI * 2 * i) / Math.max(ids.length, 1);
       const p = new THREE.Vector3(this.spawn.x + Math.cos(a) * 2.2, 0, this.spawn.z + Math.sin(a) * 2.2);
-      p.y = g.world.surfaceY(p.x, p.z) + 0.3;
+      p.y = g.world.surfaceY(p.x, p.z, this.spawn.y + 30) + 0.3;
       ps?.spawn(p, ids[i]);
     }
     g.economy.echo = d.echo;

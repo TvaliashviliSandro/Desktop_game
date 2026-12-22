@@ -74,10 +74,13 @@ ok('echo regenerates (~0.9/s)', h1[1] > h0[1] + 1.5, { from: h0[1], to: h1[1] })
 // game-speed rule: regen × timeScale per simulated second (so 4x per real second at 2x)
 const e2 = await ev(async () => {
   const g = window.hush;
-  g.timeScale = 2; g.economy.echo = 50; const t0 = g.time;
+  const sp = window.hushUI?.speed; // section C owns game.timeScale (1x/2x/3x)
+  if (sp) sp.set(1); else g.timeScale = 2;
+  await new Promise((r) => setTimeout(r, 300));
+  g.economy.echo = 50; const t0 = g.time;
   await new Promise((r) => setTimeout(r, 2000));
   const r = (g.economy.echo - 50) / (g.time - t0);
-  g.timeScale = 1;
+  if (sp) sp.set(0); else g.timeScale = 1;
   return r;
 });
 ok('2x speed: echo 0.9×2 per simulated second (4x per real second)', Math.abs(e2 - 1.8) < 0.05, { perSimSecond: +e2.toFixed(3) });
