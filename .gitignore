@@ -4,3 +4,4 @@ hushward/android/
 # Hushward web build (Vite + Capacitor)
 hushward/web/node_modules/
 hushward/web/dist/
+hushward/web/public/assets/
