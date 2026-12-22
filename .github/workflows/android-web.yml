@@ -1,0 +1,147 @@
+name: Android APK (web build)
+
+# Builds the Vite/three.js web version of Hushward (hushward/web) into an
+# Android APK with Capacitor, uploads it as an artifact and publishes it to the
+# `android-web-build` branch so the download link never changes:
+#   https://github.com/TvaliashviliSandro/Desktop_game/blob/android-web-build/Hushward.apk
+
+on:
+  push:
+    branches: [hushward]
+    paths:
+      - 'hushward/web/**'
+      - '.github/workflows/android-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-web-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: hushward/web
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HUSHWARD_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Skip cleanly until the web game has a package.json with a build script.
+      - name: Check web project
+        id: check
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ -f hushward/web/package.json ] && grep -q '"build"' hushward/web/package.json; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::hushward/web has no package.json build script yet - skipping APK build."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Gradle wrapper + dependency cache
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.check.outputs.ready == 'true'
+
+      # npm download cache (works with or without a lockfile)
+      - uses: actions/cache@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('hushward/web/package-lock.json', 'hushward/web/package.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      # Keep the auto-generated debug signing key between runs, so a new APK
+      # installs over the previous one instead of needing an uninstall.
+      - uses: actions/cache@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          path: ~/.android/debug.keystore
+          key: hushward-debug-keystore-v1
+
+      - name: Install dependencies
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          # Safety net in case Capacitor deps are not (yet) in package.json.
+          if [ ! -d node_modules/@capacitor/android ]; then
+            npm install --no-save @capacitor/core@^8 @capacitor/android@^8 @capacitor/cli@^8
+          fi
+
+      - name: Build web game
+        if: steps.check.outputs.ready == 'true'
+        run: npm run build
+
+      - name: Capacitor sync
+        if: steps.check.outputs.ready == 'true'
+        run: npx cap sync android
+
+      - name: Gradle assembleDebug
+        if: steps.check.outputs.ready == 'true'
+        working-directory: hushward/web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Hushward.apk"
+          ls -la "$GITHUB_WORKSPACE/Hushward.apk"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          name: Hushward-apk
+          path: Hushward.apk
+          if-no-files-found: error
+
+      - name: Publish to android-web-build branch
+        if: steps.check.outputs.ready == 'true' && github.ref == 'refs/heads/hushward'
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          out="$RUNNER_TEMP/publish"
+          mkdir -p "$out" && cd "$out"
+          cp "$GITHUB_WORKSPACE/Hushward.apk" .
+          cat > INSTALL_ANDROID.txt <<TXT
+          HUSHWARD (web build) - Android install
+          ======================================
+
+          Build: run #${{ github.run_number }} from commit ${{ github.sha }}
+
+          1. On your phone, open:
+             https://github.com/${{ github.repository }}/blob/android-web-build/Hushward.apk
+             and tap "Download" (the raw/download button).
+          2. Open the downloaded Hushward.apk. If Android asks, allow
+             "Install unknown apps" for your browser / file manager.
+          3. Tap Install, then Open. The game runs in landscape, full screen.
+
+          Updating: just install the new APK over the old one.
+          If Android says "App not installed" / package conflicts, uninstall
+          the old Hushward first (the debug signing key was regenerated), then install.
+
+          Requires Android 7.0+ with OpenGL ES 3 / WebGL2 (any recent phone).
+          TXT
+          git init -q -b android-web-build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Hushward.apk INSTALL_ANDROID.txt
+          git commit -q -m "Hushward web APK (run #${{ github.run_number }}, ${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" android-web-build
+          echo "APK: https://github.com/${{ github.repository }}/blob/android-web-build/Hushward.apk" >> "$GITHUB_STEP_SUMMARY"
