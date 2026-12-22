@@ -16,8 +16,8 @@ export const TOOL_COLORS = [
   [1.0, 0.55, 0.35], [0.5, 1.0, 0.65], [0.55, 0.78, 1.0], [0.92, 0.92, 0.95],
   [1.0, 0.78, 0.35], [1.0, 0.86, 0.5], [0.8, 0.65, 1.0], [0.6, 0.9, 0.95],
 ].map(([r, g, b]) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace));
-const isDrag = (t: ToolId): boolean => t === ToolId.BRIDGE || t === ToolId.TUNNEL || t === ToolId.STAIRS;
-const isBrush = (t: ToolId): boolean => t === ToolId.CARVE || t === ToolId.RAISE || t === ToolId.SMOOTH || t === ToolId.FLATTEN;
+export const isDrag = (t: ToolId): boolean => t === ToolId.BRIDGE || t === ToolId.TUNNEL || t === ToolId.STAIRS;
+export const isBrush = (t: ToolId): boolean => t === ToolId.CARVE || t === ToolId.RAISE || t === ToolId.SMOOTH || t === ToolId.FLATTEN;
 
 interface Stroke { snap: Snapshot; cost: number; center: THREE.Vector3; r: number }
 interface UndoEntry { snap: Snapshot; cost: number }
@@ -43,6 +43,9 @@ export class Tools {
   private flatY = 0;
   private undoStack: UndoEntry[] = [];
   private sfxT = 0;
+  /** Touch path tools: tap the start, tap the end (taps again move the end), then confirm / cancel. */
+  pathA: THREE.Vector3 | null = null;
+  pathB: THREE.Vector3 | null = null;
   readonly label: CostLabel = { visible: false, text: '', color: '#fff', pos: new THREE.Vector3() };
 
   readonly preview: THREE.Mesh;
@@ -76,6 +79,7 @@ export class Tools {
 
   setTool(t: ToolId): void {
     if (this.stroke || this.dragStart) this.release();
+    this.cancelPath();
     this.tool = t;
     this.setMoveMode(false);
     this.events.emit('tool:changed', { tool: t, radius: this.radius });
@@ -83,6 +87,7 @@ export class Tools {
 
   setMoveMode(on: boolean): void {
     if (on && (this.stroke || this.dragStart)) this.cancelStroke();
+    if (on) this.cancelPath();
     this.moveMode = on;
     this.events.emit('mode:move', { on });
   }
@@ -144,6 +149,61 @@ export class Tools {
     this.label.visible = false;
   }
 
+  /** Touch: a tap with the current tool at the pointer (Lantern places / removes, path tools set points). */
+  tap(): void {
+    if (this.moveMode) return;
+    this.pick();
+    const hit = this.hit;
+    if (!hit) return;
+    if (this.tool === ToolId.LANTERN) {
+      this.events.emit('lantern:place', { x: hit.point.x, y: hit.point.y, z: hit.point.z });
+    } else if (isDrag(this.tool)) {
+      if (!hit.editable) {
+        this.events.emit('hud:message', { text: 'Too far away to shape. Move closer.', seconds: 1.6 });
+        return;
+      }
+      if (!this.pathA) this.pathA = hit.point.clone();
+      else this.pathB = (this.pathB ?? new THREE.Vector3()).copy(hit.point);
+      this.events.emit('sfx', { name: 'bell', db: -22, pitch: this.pathB ? 1.5 : 1.2 });
+    }
+  }
+
+  get pathPending(): boolean {
+    return !!this.pathA && !!this.pathB;
+  }
+
+  /** Build the previewed bridge / tunnel / stairs (touch ✓). */
+  confirmPath(): boolean {
+    const a = this.pathA, b = this.pathB;
+    if (!a || !b) return false;
+    const ok = this.tool === ToolId.BRIDGE ? this.doBridge(a, b) : this.tool === ToolId.STAIRS ? this.doStairs(a, b) : this.doTunnel(a, b);
+    if (!ok) {
+      this.events.emit('hud:message', { text: this.economy.echo < this.pathCost() ? 'Not enough Echo for that.' : 'That won’t hold. Try other points.', seconds: 1.8 });
+      return false;
+    }
+    this.cancelPath();
+    return true;
+  }
+
+  cancelPath(): void {
+    if (!this.pathA && !this.pathB) return;
+    this.pathA = this.pathB = null;
+    this.preview.visible = false;
+    this.label.visible = false;
+  }
+
+  pathCost(): number {
+    if (!this.pathA || !this.pathB) return 0;
+    return this.pathLength(this.pathA, this.pathB) * TOOL_COST[this.tool];
+  }
+
+  private pathLength(a: THREE.Vector3, b: THREE.Vector3): number {
+    let e: { x: number; y: number; z: number } | null = b;
+    if (this.tool === ToolId.STAIRS) e = TerrainEditor.stairsEnd(a, b) ?? b;
+    if (this.tool === ToolId.TUNNEL) e = TerrainEditor.tunnelEnd(a, b) ?? b;
+    return Math.hypot(e.x - a.x, e.y - a.y, e.z - a.z);
+  }
+
   undoLast(): void {
     const u = this.undoStack.pop();
     if (!u) {
@@ -160,13 +220,28 @@ export class Tools {
     if (this.undoStack.length > 8) this.undoStack.shift();
   }
 
+  private boxC: { width: number; height: number } | null = null;
+  /** canvas size, cached (a per-frame getBoundingClientRect forces a layout after HUD DOM writes) */
+  private box(): { width: number; height: number } {
+    if (!this.boxC) {
+      const upd = (): void => {
+        const r = this.canvas.getBoundingClientRect();
+        this.boxC = { width: r.width || innerWidth, height: r.height || innerHeight };
+      };
+      upd();
+      window.addEventListener('resize', upd);
+      new ResizeObserver(upd).observe(this.canvas);
+    }
+    return this.boxC!;
+  }
+
   /** Ray from the camera through the pointer. */
   pick(): void {
     if (!this.pointer) {
       this.hit = null;
       return;
     }
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.box();
     this.ndc.set((this.pointer.x / r.width) * 2 - 1, -(this.pointer.y / r.height) * 2 + 1);
     this.ray.setFromCamera(this.ndc, this.camera);
     this.hit = this.world.raycast(this.ray.ray.origin, this.ray.ray.direction, 800);
@@ -184,6 +259,10 @@ export class Tools {
       cur.set(hit!.point.x, hit!.point.y, hit!.point.z, r);
       const c = this.economy.echo < 1 || !hit!.editable ? new THREE.Color(0.5, 0.5, 0.55) : TOOL_COLORS[this.tool];
       this.mountain.cursorColor.value.copy(c);
+    } else if (this.pathA && !this.moveMode) {
+      const p = this.pathB ?? this.pathA;
+      cur.set(p.x, p.y, p.z, 1.6);
+      this.mountain.cursorColor.value.copy(TOOL_COLORS[this.tool]);
     } else cur.w = 0;
 
     // wall-clock hold time (a slow frame must not turn a quick tap into an edit)
@@ -192,14 +271,24 @@ export class Tools {
     if (this.pressed && this.stroke && hit?.editable && held >= hold && isBrush(this.tool)) this.brush(dt, hit);
 
     if (this.dragStart && hit) this.showPreview(this.dragStart, hit.point);
-    else if (show && (this.tool === ToolId.CARVE || this.tool === ToolId.RAISE || this.tool === ToolId.FLATTEN) && !this.pressed) {
+    else if (this.pathA && this.pathB) this.showPreview(this.pathA, this.pathB);
+    else if (this.pressed && this.stroke && isBrush(this.tool) && hit && this.pressTouch) {
+      // touch: the stroke's cost so far, live, above the brush ring
+      this.label.text = `${Math.ceil(this.stroke.cost)} Echo`;
+      this.label.color = this.economy.echo >= 1 ? '#' + TOOL_COLORS[this.tool].clone().lerp(new THREE.Color(1, 1, 1), 0.25).getHexString(THREE.SRGBColorSpace) : '#ff8c73';
+      this.label.pos.copy(hit.point).y += this.radius + 1.2;
+      this.label.visible = true;
+    } else if (show && (this.tool === ToolId.CARVE || this.tool === ToolId.RAISE || this.tool === ToolId.FLATTEN) && !this.pressed) {
       // brush preview: what a full stroke here would cost (half a sphere of ground moved)
       const full = (2 / 3) * Math.PI * this.radius ** 3 * TOOL_COST[this.tool];
       this.label.text = `~${Math.ceil(full)} Echo for a full ${['bowl', 'dome', '', '', '', '', '', 'flat'][this.tool]}`;
       this.label.color = this.economy.echo >= full ? '#' + TOOL_COLORS[this.tool].clone().lerp(new THREE.Color(1, 1, 1), 0.25).getHexString(THREE.SRGBColorSpace) : '#ff8c73';
       this.label.pos.copy(hit!.point).y += this.radius + 1.2;
       this.label.visible = true;
-    } else if (!this.dragStart) this.label.visible = false;
+    } else if (!this.dragStart) {
+      this.label.visible = false;
+      if (!this.pathA) this.preview.visible = false;
+    }
   }
 
   /** Sculpting while held: each frame the ground eases toward a full sphere (a dome centred a little
@@ -259,6 +348,7 @@ export class Tools {
     if (!this.economy.spend(cost)) return false;
     this.snapshotPath(a, b, cost);
     this.world.editor.bridge(a, b);
+    this.events.emit('terrain:stroke', { tool: ToolId.BRIDGE, cost });
     this.events.emit('sfx', { name: 'grind', db: -4, pitch: 0.8 });
     return true;
   }
@@ -271,6 +361,7 @@ export class Tools {
     if (!this.economy.spend(cost)) return false;
     this.snapshotPath(a, b, cost);
     this.world.editor.stairs(a, b);
+    this.events.emit('terrain:stroke', { tool: ToolId.STAIRS, cost });
     this.events.emit('sfx', { name: 'grind', db: -4, pitch: 1.1 });
     return true;
   }
@@ -283,6 +374,7 @@ export class Tools {
     if (!this.economy.spend(cost)) return false;
     this.snapshotPath(a, b, cost);
     this.world.editor.tunnel(a, b);
+    this.events.emit('terrain:stroke', { tool: ToolId.TUNNEL, cost });
     this.events.emit('sfx', { name: 'rumble', db: -3, pitch: 0.7 });
     return true;
   }
