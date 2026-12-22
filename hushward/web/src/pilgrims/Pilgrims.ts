@@ -377,7 +377,8 @@ export class Pilgrims implements System {
 
   // ------------------------------------------------------------------ System
 
-  start(): void {
+  async start(): Promise<void> {
+    await this.renderer.ready; // the wizards' model + its shader variants, before the second precompile
     this.game.rig.groupCentroid = () => (this.count() > 0 ? this.renderCentroid() : null);
     // No rules port yet (B): the UI's stub state, or none. Stand in for it so a normal run still has
     // pilgrims: the group waits at the camp, and walks uphill once the journey begins.
