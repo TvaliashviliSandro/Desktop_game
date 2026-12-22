@@ -9,7 +9,7 @@ const CARDS: [string, string, string, string][] = [
   [
     'tools', 'Shape the land',
     'Tools 1–5 shape the ground (hold the mouse; Bridge and Tunnel: drag end to end). 6 places guide lanterns: the pilgrims walk through them in order. 7 Stairs: drag bottom to top. 8 Flatten: hold to level a shelf.',
-    'Pick a tool, then use one finger: hold to Carve, Raise, Smooth or Flatten; drag end to end for Bridge, Tunnel and Stairs; tap to place a guide lantern. Move turns the finger back into a camera.',
+    'Tap the round tool button (bottom right) and pick a tool. Carve, Raise, Smooth, Flatten: hold a finger (the ring shows the brush). Bridge, Tunnel, Stairs: tap the start, tap the end, then ✓. Lantern: tap to place a guide lantern.',
   ],
   ['echo', 'Echo is your will', 'Every change to the land spends Echo. It returns slowly, and each pilgrim who reaches a beacon gives some back.', ''],
 ];
@@ -47,16 +47,16 @@ function signs(touch: boolean): string {
 export function controlsPage(touch: boolean): string {
   if (touch) {
     return `<div class="controls"><div class="ccols"><div class="ccol">${section('LOOK  &  MOVE')}
-      ${row(finger('drag'), 'Move the view', 'one finger in Move mode (the ground stays under it)')}
+      ${row(finger('drag'), 'Move the view', 'drag one finger (flick to glide)')}
       ${row(finger('pinch'), 'Zoom', 'pinch with two fingers')}
       ${row(finger('twist'), 'Turn the view', 'twist two fingers')}
-      ${row(finger('two'), 'Pan', 'drag with two fingers')}
-      ${row(finger('three'), 'Tilt', 'drag up or down with three fingers')}
+      ${row(finger('two'), 'Tilt', 'drag two fingers up or down')}
+      ${row(finger('tap'), 'Back to the group', 'double-tap, or the ◎ button')}
       ${row(finger('tap'), 'Jump to a problem', 'tap a ? marker or the beacon arrow')}
-      ${row(`<span class="pillg">Follow</span>`, 'Follow the group', 'the dock on the left')}
-      ${row(`<span class="pillg">1× 2× 3×</span>`, 'Game speed', 'the dock on the left')}
+      ${row(`<span class="pillg">⋯</span>`, 'Speed, follow, walkable ground', 'the ⋯ button, top right')}
     </div><div class="ccol">${section('TOOLS')}${toolsGrid(true)}
-      ${row(`<span class="pillg">− +</span>`, 'Brush size', 'for Carve, Raise, Smooth and Flatten')}
+      ${row(`<span class="pillg">− +</span>`, 'Brush size', 'in the tool fan')}
+      ${row(`<span class="pillg">✓ ✕</span>`, 'Bridge · Tunnel · Stairs', 'tap start, tap end, then ✓ to build')}
       ${row(`<span class="pillg">Move</span>`, 'Move mode', 'one finger moves the camera; nothing changes')}
       ${row(`<span class="pillg">■ Stop</span>`, 'Stop / Go', 'halt the pilgrims to plan a road')}
       ${row(`<span class="pillg">◀ Back</span>`, 'Pause', 'the phone’s back button or Menu')}

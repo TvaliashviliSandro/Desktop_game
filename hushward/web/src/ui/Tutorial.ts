@@ -15,12 +15,12 @@ const STEPS: [string, string][] = [
   ['Guide them', 'Press 6 and click the ground to place a guide lantern. They walk through lanterns in order.'],
 ];
 const TOUCH_STEPS: [string, string][] = [
-  ['Look around', 'Put two fingers on the screen and twist to turn the view. Pinch to zoom; in Move mode one finger slides the view.'],
-  ['See where they can walk', 'Tap “Walkable ground” on the left. Green ground is walkable; orange lines are where it ends.'],
+  ['Look around', 'Twist two fingers to turn the view. Pinch to zoom; one finger slides the view.'],
+  ['See where they can walk', 'Tap ⋯ (top right), then “Walkable ground”. Green is walkable; orange lines are where it ends.'],
   ['Stop them', 'Tap Stop (bottom right). The pilgrims wait while you plan their road.'],
-  ['Open a way', 'Pick Tunnel, Bridge or Stairs in the tool bar and drag one finger from one end to the other, toward the beacon.'],
+  ['Open a way', 'Tap the tool button, pick Tunnel, Bridge or Stairs, tap both ends toward the beacon, then ✓.'],
   ['Send them on', 'Tap Go. The glowing dots show the route they will take.'],
-  ['Guide them', 'Pick Lantern and tap the ground to place a guide lantern. They walk through lanterns in order.'],
+  ['Guide them', 'Pick Lantern in the tool button and tap the ground to place a guide lantern.'],
 ];
 
 export class Tutorial {

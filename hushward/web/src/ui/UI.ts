@@ -25,6 +25,7 @@ import { GameOver, Title } from './Screens';
 import { PauseMenu } from './PauseMenu';
 import { Dock, SpeedPill } from './Dock';
 import { Tutorial } from './Tutorial';
+import { PhoneHud } from './PhoneHud';
 import { el, isTouch, toggle } from './dom';
 import './ui.css';
 
@@ -36,10 +37,12 @@ export class UI {
   readonly speed: GameSpeed;
   readonly save: SaveGame;
   readonly audio: Audio;
-  readonly status: Status;
+  /** desktop HUD (null on touch layouts, which use `phone`) */
+  readonly status: Status | null;
   readonly compass: Compass | null;
   readonly indicators: Indicators;
-  readonly toolbar: ToolBar;
+  readonly toolbar: ToolBar | null;
+  readonly phone: PhoneHud | null;
   readonly dock: Dock | null;
   readonly pill: SpeedPill;
   readonly caption: Caption;
@@ -84,12 +87,22 @@ export class UI {
     this.play = el('div', 'play', this.root);
     this.indicators = new Indicators(game, this.play);
     this.indicators.jumpEnabled = this.features.enabled('click_to_jump');
-    this.status = new Status(game, this.play);
-    this.compass = this.features.enabled('compass') ? new Compass(game, this.play) : null;
-    this.pill = new SpeedPill(this.play, this.speed);
-    this.toolbar = new ToolBar(game, this.play, this.touch);
     const message = (t: string, s: number): void => this.message(t, s);
-    this.dock = this.features.enabled('buttons') ? new Dock(game, this.play, this.touch, this.speed, { menu: () => this.togglePause(), message }) : null;
+    if (this.touch) {
+      // phones: one compact HUD around the edges, the mountain fills the screen (PhoneHud.ts)
+      this.status = null;
+      this.compass = null;
+      this.toolbar = null;
+      this.dock = null;
+      this.phone = new PhoneHud(game, this.play, this.speed, { menu: () => this.togglePause(), message });
+    } else {
+      this.phone = null;
+      this.status = new Status(game, this.play);
+      this.compass = this.features.enabled('compass') ? new Compass(game, this.play) : null;
+      this.toolbar = new ToolBar(game, this.play, this.touch);
+      this.dock = this.features.enabled('buttons') ? new Dock(game, this.play, this.touch, this.speed, { menu: () => this.togglePause(), message }) : null;
+    }
+    this.pill = new SpeedPill(this.play, this.speed);
     this.label = el('div', 'cost-label', this.play);
 
     // ---- words
@@ -210,6 +223,7 @@ export class UI {
     if (on === this.pause.visible) return;
     if (on) {
       this.game.tools.cancelStroke();
+      this.phone?.closeAll();
       this.pause.open();
     } else this.pause.close();
     this.game.paused = on;
@@ -294,15 +308,26 @@ export class UI {
     this.indicators.resize(w, h);
     this.indicators.textScale = Math.max(11, 12 * k) / 12;
     this.layoutT = 0;
-    requestAnimationFrame(() => this.toolbar.placeHint());
+    requestAnimationFrame(() => this.toolbar?.placeHint());
   }
 
   /** Where edge markers may sit: clear of the status panel, the dock and the tool bar. */
   private measure(): void {
     const w = window.innerWidth, h = window.innerHeight;
-    const s = this.status.root.getBoundingClientRect();
-    const tb = this.toolbar.bar.getBoundingClientRect();
-    const halt = this.toolbar.halt.getBoundingClientRect();
+    if (this.phone) {
+      const p = this.phone;
+      const s = p.status.getBoundingClientRect(), more = p.more.getBoundingClientRect();
+      const fab = p.fab.getBoundingClientRect(), halt = p.halt.getBoundingClientRect(), undo = p.undo.getBoundingClientRect();
+      const avoid = [s, more, fab, halt, undo];
+      const tip = this.tips.root.getBoundingClientRect();
+      if (tip.width) avoid.push(tip);
+      this.indicators.avoid = avoid;
+      this.indicators.safe = { x0: s.left + 30, y0: s.bottom + 30, x1: w - 40, y1: h - 40 };
+      return;
+    }
+    const s = this.status!.root.getBoundingClientRect();
+    const tb = this.toolbar!.bar.getBoundingClientRect();
+    const halt = this.toolbar!.halt.getBoundingClientRect();
     const avoid = [s, tb, halt];
     let x0 = 70 * this.k + 10;
     if (this.dock && !this.dock.folded) {
@@ -359,10 +384,11 @@ export class UI {
     this.tutorial.update(dt);
     toggle(this.tutorial.root, 'yield', this.tips.showing);
     if (a > 0.01) {
-      this.status.update(dt);
+      this.status?.update(dt);
       this.compass?.update();
       this.pill.update();
-      this.toolbar.update(dt);
+      this.toolbar?.update(dt);
+      this.phone?.update(dt);
       this.dock?.update(dt);
       this.layoutT -= dt;
       if (this.layoutT <= 0) {
@@ -380,9 +406,9 @@ export class UI {
     const l = this.game.tools.label;
     if (l.visible) {
       const p = this.tmp.copy(l.pos).project(this.game.renderer.camera);
-      const c = this.game.renderer.canvas;
       if (p.z < 1) {
-        this.label.style.transform = `translate3d(${(((p.x + 1) / 2) * c.clientWidth).toFixed(1)}px,${(((1 - p.y) / 2) * c.clientHeight).toFixed(1)}px,0) translate(-50%,-100%)`;
+        // (the canvas fills the window: innerWidth/Height never force a layout, clientWidth can)
+        this.label.style.transform = `translate3d(${(((p.x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - p.y) / 2) * innerHeight).toFixed(1)}px,0) translate(-50%,-100%)`;
         if (this.label.textContent !== l.text) this.label.textContent = l.text;
         this.label.style.color = l.color;
         this.label.style.display = 'block';

@@ -22,6 +22,8 @@ const TIP_INFO: Record<string, [string, string]> = {
 export function touchWords(t: string): string {
   t = t.replace(/[Pp]ress (\d) \((\w+)\)/g, 'pick $2');
   t = t.replace(/\b(\d) \((\w+)\)/g, '$2');
+  // path tools are tapped end to end on phones
+  t = t.replace(/\b(Tunnel|Bridge|Stairs) and drag (through|across|from)/g, '$1, tap both ends $2');
   const pairs: [string, string][] = [
     ['Right-drag', 'Twist with two fingers'], ['right-drag', 'twist with two fingers'], ['Click', 'Tap'], ['click', 'tap'],
     ['Press Space', 'Tap Stop/Go'], ['press Space', 'tap Stop/Go'],

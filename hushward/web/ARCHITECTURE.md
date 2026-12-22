@@ -177,11 +177,20 @@ callbacks. `panPixels`, `panWorld`, `orbit`, `zoom`, `tilt`, `twist`, `moveInput
 `snap()`. The focus never enters rock; the camera arm stops short of rock (SDF sweep, 0.6 m probe).
 
 ### Input (input/Input.ts)
-- Touch, Move mode (default on touch): one-finger grab-pan (the ground stays under the finger).
-- Touch, tool mode: one finger uses the tool; brushes start after 0.15 s (wall clock); drag tools from press to release.
-- Two fingers: pan + pinch zoom + twist turn; three fingers: tilt. A second finger cancels the current stroke
-  and refunds it. After a multi-finger gesture nothing happens until all fingers are up.
-- Quick tap → `input:tap` (pick a pilgrim: the pilgrim port listens).
+- Touch is phone-first (`input/Input.ts`): every finger delta is collected per frame and low-pass filtered (45 ms),
+  then fed to the rig (which eases as well). One finger pans on a flat plane at the focus height (speed scales
+  with zoom; a flick glides on) in Move mode and with Lantern / Bridge / Tunnel / Stairs; a tap uses the tool
+  (Lantern places / removes; path tools: tap start, tap end, then ✓ / ✕ in the HUD, `Tools.pathA/pathB`,
+  `confirmPath()`); in Move mode a tap picks a pilgrim, a double-tap follows the group again. Brushes: one finger
+  shapes after 0.15 s, 70 px above the finger (`BRUSH_OFFSET`), with the stroke's cost live by the ring.
+- Two fingers: recognised once, then locked: pinch = zoom toward the midpoint (+ pan), twist = turn (zoom damped),
+  both fingers up/down = tilt. A second finger cancels the stroke and refunds it; after a multi-finger gesture
+  nothing happens until every finger is up (no jump when one lifts). Idle 8 s (Move) / 15 s (a tool) after
+  panning away → the camera eases back to the group (also the ◎ button and double-tap).
+- Camera on touch (`rig.hugGround`): the focus height follows the low-passed ground (no per-frame snapping); a hill
+  or ridge behind the camera tilts the view up over it (eased) instead of pulling the arm through it; the spring
+  arm eases in and out and is only clamped hard when the camera itself would touch rock.
+  `node scripts/camera-feel.mjs` replays long noisy touch sequences and reports per-frame jumps / reversals.
 - Desktop: left = tool (Move mode: pan), right-drag orbit, middle-drag pan, wheel zoom, WASD/arrows, Q/E,
   Shift/PgUp up, Ctrl/PgDn down (not with Ctrl+Z), 1-8 tools, [ ] brush, F follow, M Move mode, Ctrl+Z undo.
 
@@ -192,8 +201,12 @@ that take `game` and subscribe to events; keep DOM writes to changes (not every 
 
 The interface is the Godot HUD (hud.gd, ui/*, pause_menu.gd, extras/buttons.gd, game_speed.gd, tutorial.gd) in
 HTML/CSS/SVG. Sizes are Godot design px × `--k` (CSS px per design px = min(h/720, w/1600), set on resize), with
-floors for readable text; `#ui.touch` / `#ui.small` switch the phone layout (compact dock, ≥ 48 px tiles,
-Stop/Go above the bar, title and menus reflowed). Per frame only transforms/opacity/text change; the edge-marker
+floors for readable text. Touch layouts use `ui/PhoneHud.ts` instead of the desktop status panel, compass, tool
+bar and dock: a compact status strip (Echo dial, lanterns, beacons), a thin Hush bar at the left edge, one round
+tool button (bottom right) that fans out Move + the 8 tools (brush − / + inside), Stop/Go, Undo, Recenter, a "⋯"
+sheet (speed, follow, walkable ground, menu) and the path ✓ / ✕ bar; tips are top-centre toasts. ~12 % of the
+screen is UI in normal play (`node scripts/ux-shots.mjs shots` measures it and writes `shots/ux_*.jpg`).
+`#ui.small` reflows the title and menus. Per frame only transforms/opacity/text change; the edge-marker
 safe area is measured twice a second. `window.hushUI` is the UI (tests).
 
 - Reads gameplay through `meta/contract.ts` (`ext(game).state`, `.pilgrims`, `.beacons`, `.guides`, `.walkView`)

@@ -37,7 +37,7 @@ export class Title {
     if (save) {
       this.cont = button('btn primary continue', go, `Continue&nbsp;&nbsp;·&nbsp;&nbsp;${esc(SaveGame.summary(save))}${touch ? '' : '&nbsp;&nbsp;&nbsp;&nbsp;(L)'}`, () => this.hooks.continueRun());
     }
-    el('div', 'esc', v, touch ? 'The Menu button or your phone’s Back button opens controls and settings' : 'Esc at any time for controls and settings');
+    el('div', 'esc', v, touch ? '⋯ (top right) or your phone’s Back button opens controls and settings' : 'Esc at any time for controls and settings');
     // "click to begin": any tap on the title (not on Continue) starts the journey
     this.root.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.addEventListener('click', (e) => {

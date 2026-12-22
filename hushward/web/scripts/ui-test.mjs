@@ -85,8 +85,20 @@ const cf = await page.evaluate(async () => {
 check('crossfade starts with <5.5 s left, next song differs', cf.after !== cf.before && cf.fading && cf.after >= 4, JSON.stringify(cf));
 
 // tool bar: tapping a tile selects it and never edits the ground
-const tb = await page.evaluate(() => { const r = document.querySelectorAll('.toolbar .tile')[3].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-if (phone) await page.touchscreen.tap(tb.x, tb.y); else await page.mouse.click(tb.x, tb.y);
+// (phones: the round tool button opens the fan, then the Bridge item)
+const rectOf = (sel, i = 0) => page.evaluate(([s, i]) => { const e = document.querySelectorAll(s)[i]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, [sel, i]);
+if (phone) {
+  const fab = await rectOf('.phone .fab');
+  await page.touchscreen.tap(fab.x, fab.y);
+  await page.waitForTimeout(400);
+  const fanOpen = await page.evaluate(() => window.hushUI.phone.fanOpen);
+  check('phone: the tool button opens the fan', fanOpen);
+  const tb = await page.evaluate(() => { const e = [...document.querySelectorAll('.fan .fitem')].find((b) => b.textContent === 'Bridge'); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.touchscreen.tap(tb.x, tb.y);
+} else {
+  const tb = await rectOf('.toolbar .tile', 3);
+  await page.mouse.click(tb.x, tb.y);
+}
 await page.waitForTimeout(400);
 const t1 = await page.evaluate(() => ({ tool: window.hush.tools.tool, move: window.hush.tools.moveMode, undo: window.hush.tools.undoStack.length }));
 check('tap on the Bridge tile picks Bridge, no edit', t1.tool === 2 && !t1.move && t1.undo === 0, JSON.stringify(t1));
