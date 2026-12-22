@@ -125,7 +125,7 @@ export class Pilgrim {
   private navVersion = -1;
   /** path-following diagnostics (scripts/path-test.mjs): replans, failed/partial paths, seconds the body was
    *  blocked by rock while the path said go, seconds in the air, last path length vs straight distance */
-  readonly dbg = { replans: 0, noPath: 0, partial: 0, blockedS: 0, airS: 0, pathLen: 0, straight: 0 };
+  readonly dbg = { replans: 0, noPath: 0, partial: 0, blockedS: 0, airS: 0, pathLen: 0, straight: 0, wall: 0, head: 0, lastBlock: [0, 0, 0, 0, 0, 0] };
 
   private noProgressT = 0;
   private readonly lastProgressPos = new THREE.Vector3();
@@ -337,10 +337,15 @@ export class Pilgrim {
       return;
     }
     if (this.onFloor) {
+      this.keepOffWalls();
       const nx = p.x + v.x * dt, nz = p.z + v.z * dt;
       if (v.x * v.x + v.z * v.z > 1e-6) {
         if (!this.tryStep(nx, nz) && !this.tryStep(nx, p.z) && !this.tryStep(p.x, nz)) {
-          if (dx * dx + dz * dz > 0.25) this.dbg.blockedS += dt;
+          if (dx * dx + dz * dz > 0.25) {
+            this.dbg.blockedS += dt;
+            const n = this.path[Math.min(this.pathIdx, this.path.length - 1)];
+            if (n) this.dbg.lastBlock = [p.x, p.y, p.z, n.x, n.y, n.z];
+          }
           v.x *= 0.2;
           v.z *= 0.2;
         }
@@ -408,10 +413,20 @@ export class Pilgrim {
     const w = this.mgr.world;
     const p = this.position;
     const top = p.y + 0.9;
-    if (w.sdf(nx, top, nz) < 0.05) return false; // wall (or a step too high)
+    // Solid rock at knee-to-chest height ahead: a wall, or a step higher than agent_max_climb. (Only rock
+    // itself: the SDF is the distance to *any* surface, so a margin here stopped pilgrims walking along a
+    // cliff face the navmesh hugs.)
+    if (w.sdf(nx, top, nz) < 0) {
+      this.dbg.wall++;
+      return false;
+    }
     const g = this.groundBelow(nx, nz, top, p.y - 0.45);
     if (g === g) {
-      if (w.sdf(nx, g + 1.25, nz) < 0.1) return false; // no headroom
+      // headroom: rock in the column above the new footing (a ceiling, an overhang); a wall beside is no ceiling
+      if (w.sdf(nx, g + 1.25, nz) < 0 || w.sdf(nx, g + 0.7, nz) < 0) {
+        this.dbg.head++;
+        return false;
+      }
       p.x = nx;
       p.z = nz;
       p.y = g;
@@ -423,6 +438,32 @@ export class Pilgrim {
     this.onFloor = false;
     this.velocity.y = 0;
     return true;
+  }
+
+  /** The capsule of Godot's CharacterBody3D (radius 0.28) kept pilgrims a hand's width off rock faces: here a
+   *  point body would scrape along them (and clip into the rock on screen). Push out along the SDF gradient at
+   *  chest height (above any step they can climb, so steps never push back), gently (slower than walking: it
+   *  never stops one going where the path leads), and only where there is ground to stand on. */
+  private keepOffWalls(): void {
+    const w = this.mgr.world;
+    const p = this.position;
+    const y = p.y + 1.2;
+    const s = w.sdf(p.x, y, p.z);
+    const R = 0.25;
+    if (s >= R || s < -0.3) return;
+    const e = 0.12;
+    const gx = w.sdf(p.x + e, y, p.z) - w.sdf(p.x - e, y, p.z);
+    const gz = w.sdf(p.x, y, p.z + e) - w.sdf(p.x, y, p.z - e);
+    const gl = Math.hypot(gx, gz);
+    if (gl < 1e-4) return;
+    const push = Math.min(0.015, R - s); // ≤ 0.9 m/s
+    const nx = p.x + (gx / gl) * push, nz = p.z + (gz / gl) * push;
+    if (w.sdf(nx, p.y + 0.9, nz) < 0) return;
+    const g = this.groundBelow(nx, nz, p.y + 0.9, p.y - 0.45);
+    if (g !== g) return; // never pushed off a ledge
+    p.x = nx;
+    p.z = nz;
+    p.y = g;
   }
 
   /** Highest rock surface between top and bottom at (x, z) (SDF march + bisection), NaN if none. */
