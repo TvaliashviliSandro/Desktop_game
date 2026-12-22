@@ -68,6 +68,14 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22 ~11:00 UTC: web foundation done, phase 2 running
+- Foundation (web/): terrain matches Godot per seed, worker meshing, LOD streaming, editing/undo/IndexedDB,
+  camera, touch Move mode; phone sim worst frame 8.4 ms. CI: .github/workflows/android-web.yml -> branch
+  android-web-build (Hushward.apk, ~44 MB) on every push touching hushward/web/**.
+- Phase 2: three agents in worktrees /home/user/wt/{pilgrims,systems,ui} on branches web-pilgrims / web-systems /
+  web-ui, per web/CONTRACT.md. Coordinator merges them into hushward, then fixes integration and tests.
+- User to-do: delete remote branch ci-pipeline-test (proxy refused deletion here).
+
 ### 2026-12-22 ~09:40 UTC: WEB VERSION decided (user)
 - User: OpenGL build looks great but lags at start and at each beacon (strong phone). Sticks useless (hidden);
   Move + pinch + one-finger drag is liked. User asked: build the game on WEB in this branch, and use GitHub
