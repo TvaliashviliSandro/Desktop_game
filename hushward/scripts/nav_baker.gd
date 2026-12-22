@@ -174,6 +174,14 @@ func _on_baked(nm: NavigationMesh, t0: int) -> void:
 		print("NAVBAKE verts=%d polys=%d box=%s navY-groundY=%s" % [v.size(), nm.get_polygon_count(), _box, errs])
 	bake_count += 1
 	last_bake_ms = Time.get_ticks_msec() - t0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--navdump="):  # debugging: the baked polygons as JSON (web/scripts/path-test.mjs maps)
+			var f := FileAccess.open(a.substr(10) + "_%d.json" % bake_count, FileAccess.WRITE)
+			var polys := []
+			for i in nm.get_polygon_count():
+				polys.append(nm.get_polygon(i))
+			f.store_string(JSON.stringify({"v": nm.get_vertices(), "p": polys}))
+			f.close()
 	baked.emit()
 	if _pending:
 		_pending = false

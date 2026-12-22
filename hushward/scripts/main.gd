@@ -286,6 +286,8 @@ func _process(delta: float) -> void:
 		_update_game(delta)
 		if _args.has("bot"):
 			_bot(delta)
+		if _args.has("pathstats"):
+			_path_stats(delta)
 	_update_shader_params()
 	if _args.has("shot"):
 		_handle_test_capture()
@@ -1184,3 +1186,57 @@ func _bot(delta: float) -> void:
 		spirit._do_bridge(a, end)
 	bot_actions += 1
 	print("BOT %s #%d swing=%.1f %s -> %s (echo %.0f -> %.0f) d=%.1f" % [kind, bot_actions, ang, a, end, before, echo, d_now])
+
+
+# ---------------------------------------------------------------- path stats (--pathstats; web/PC comparison)
+## Sampled every 0.5 s of game time: seconds with most pilgrims stuck, pilgrim-seconds stuck, metres walked
+## and gained toward / lost from each pilgrim's target, the group's closest approach to the first beacon and
+## when beacons were lit. Same numbers as web/scripts/path-test.mjs. --pathpos also prints the tracks.
+var _ps_acc := 0.0
+var _ps_t := 0.0
+var _ps_major := 0.0
+var _ps_any := 0.0
+var _ps_min_d := INF
+var _ps_d0 := -1.0
+var _ps_lit := []
+var _ps_prev := {}
+var _ps_toward := 0.0
+var _ps_away := 0.0
+var _ps_walked := 0.0
+func _path_stats(delta: float) -> void:
+	_ps_acc += delta
+	_ps_t += delta
+	if _ps_acc < 0.5:
+		return
+	_ps_acc = 0.0
+	var al := pilgrims.filter(func(p): return p.is_alive())
+	var st := al.filter(func(p): return p.stuck).size()
+	if al.size() > 0 and st * 2 >= al.size():
+		_ps_major += 0.5
+	_ps_any += 0.5 * st
+	if _ps_lit.size() < beacons_lit:
+		_ps_lit.append(snappedf(_ps_t, 0.5))
+	for p in al:
+		var key: int = p.get_instance_id()
+		var d2: float = p.flat_distance_to_target()
+		var prev: Array = _ps_prev.get(key, [])
+		if prev.size() == 3 and (prev[2] as Vector3).is_equal_approx(p.target):
+			var dd: float = prev[0] - d2
+			if dd > 0.0:
+				_ps_toward += dd
+			else:
+				_ps_away -= dd
+			_ps_walked += Vector2(p.global_position.x - (prev[1] as Vector3).x, p.global_position.z - (prev[1] as Vector3).z).length()
+		_ps_prev[key] = [d2, p.global_position, p.target]
+		if _args.has("pathpos"):
+			print("PSPOS %s %.1f %.1f %d" % [p.display_name, p.global_position.x, p.global_position.z, 1 if p.stuck else 0])
+	if _args.has("pathpos") and current_beacon != null:
+		print("PSBEACON %.1f %.1f" % [current_beacon.global_position.x, current_beacon.global_position.z])
+	if beacons_lit == 0 and current_beacon != null:
+		var c := pilgrim_centroid()
+		var d := Vector2(c.x - current_beacon.global_position.x, c.z - current_beacon.global_position.z).length()
+		if _ps_d0 < 0.0:
+			_ps_d0 = d
+		_ps_min_d = minf(_ps_min_d, d)
+	if int(_ps_t * 2.0) % 60 == 0:
+		print("PATHSTATS t=%.0f major_stuck=%.1f pilgrim_stuck_s=%.1f alive=%d lit=%d lit_at=%s b1_d0=%.1f b1_min_d=%.1f stuck_now=%d actions=%d walked=%.0f toward=%.0f away=%.0f" % [_ps_t, _ps_major, _ps_any, al.size(), beacons_lit, str(_ps_lit), _ps_d0, _ps_min_d, st, bot_actions, _ps_walked, _ps_toward, _ps_away])
