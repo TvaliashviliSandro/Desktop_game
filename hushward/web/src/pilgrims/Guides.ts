@@ -188,7 +188,7 @@ export class Guides {
       let from = this.mgr.centroid().clone();
       const goals = [...this.list.map((l) => l.pos), goal];
       for (const g of goals) {
-        const r = this.mgr.nav.findPath(from, g, this.seg, 3.0);
+        const r = this.mgr.nav.path(from, g, this.seg, 3.0);
         if (this.seg.length < 2) break;
         for (const s of this.seg) pts.push(s.clone());
         from = this.seg[this.seg.length - 1].clone();

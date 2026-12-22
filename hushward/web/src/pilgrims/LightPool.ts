@@ -21,13 +21,30 @@ export interface LightEmitter {
 /** Godot light_energy → three candela-ish intensity for these ranges (tuned by eye on screenshots). */
 const ENERGY_TO_INTENSITY = 7.5;
 
+/** section B's pool (game.fx.lights): intensity ≈ Godot energy × 20 */
+export interface ExternalLights {
+  request(p: THREE.Vector3, color: THREE.Color, intensity: number, distance: number): void;
+}
+
 export class LightPool {
   readonly lights: THREE.PointLight[] = [];
   private emitters: LightEmitter[] = [];
   private scored: { e: LightEmitter; s: number }[] = [];
+  /** when set, every emitter goes to this shared pool and this one owns no lights */
+  external: ExternalLights | null = null;
 
-  constructor(scene: THREE.Scene, readonly size: number) {
-    for (let i = 0; i < size; i++) {
+  /** `findExternal` runs once main.ts has installed every system (a microtask later, well before the shaders
+   *  are precompiled): with a shared pool there, no lights of our own are created. */
+  constructor(private scene: THREE.Scene, readonly size: number, findExternal: () => ExternalLights | null) {
+    queueMicrotask(() => {
+      this.external = findExternal();
+      if (!this.external) this.create();
+    });
+  }
+
+  private create(): void {
+    const scene = this.scene;
+    for (let i = 0; i < this.size; i++) {
       const l = new THREE.PointLight(0xffb070, 0, 9, 1.6);
       l.castShadow = false;
       l.position.set(0, -10000, 0);
@@ -46,6 +63,10 @@ export class LightPool {
 
   /** Give the real lights to the emitters that matter most near `focus`. */
   end(focus: THREE.Vector3): void {
+    if (this.external) {
+      for (const e of this.emitters) if (e.energy > 0.01) this.external.request(e.position, e.color, e.energy * 20, e.range);
+      return;
+    }
     const sc = this.scored;
     sc.length = 0;
     for (const e of this.emitters) {

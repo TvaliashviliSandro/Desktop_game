@@ -33,7 +33,7 @@ export type NavRequest =
   | { type: 'column'; cx: number; cz: number; hmap: Float32Array; chunks: { cy: number; data: Int16Array }[] }
   | { type: 'drop'; cols: { cx: number; cz: number }[] }
   /** bake one tile; `gen` comes back with the result */
-  | { type: 'bake'; tx: number; tz: number; gen: number; debug: boolean };
+  | { type: 'bake'; tx: number; tz: number; gen: number; debug: boolean; obstacles?: number[] };
 
 export interface TileDebug {
   /** fan-triangulated polygons (x,y,z per vertex) and a 0/1 rim flag per vertex */

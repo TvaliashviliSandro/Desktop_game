@@ -17,7 +17,7 @@ import { Barks } from './Barks';
 import { Footprints } from './Footprints';
 import { Guides } from './Guides';
 import { WorldLabels, type Label } from './Labels';
-import { LightPool, type LightEmitter } from './LightPool';
+import { LightPool, type ExternalLights, type LightEmitter } from './LightPool';
 import { PState, Pilgrim, Role, type PilgrimIdentity } from './Pilgrim';
 import { PilgrimRenderer } from './PilgrimRenderer';
 import { Rescue } from './Rescue';
@@ -34,7 +34,8 @@ interface ExtGame {
   state?: RunStateLike;
   beacons?: { current: BeaconLike | null };
   dangers?: { speedFactor?: () => number; storm?: number };
-  shades?: { near?: (p: THREE.Vector3, r: number) => boolean; list?: { position: THREE.Vector3 }[] };
+  shades?: { near?: (p: THREE.Vector3, r: number) => boolean; list?: { position?: THREE.Vector3; object?: THREE.Object3D; dying?: boolean }[] };
+  boulders?: { obstacles?: () => { position: THREE.Vector3; radius: number }[] };
   fx?: { burst?: (p: THREE.Vector3, scale: number) => void };
   spendEcho?: (n: number) => boolean;
 }
@@ -58,7 +59,11 @@ export class Pilgrims implements System {
   readonly rescue: Rescue;
   readonly walkView: WalkView;
   /** the current beacon (setGoal) */
-  goal: THREE.Vector3 | null = null;
+  private _goal: THREE.Vector3 | null = null;
+  /** where the group walks after the guide lanterns: the rules port's current beacon, else setGoal() */
+  get goal(): THREE.Vector3 | null {
+    return this.ext.beacons?.current?.position ?? this._goal;
+  }
   /** distance to the goal of the furthest-behind walking pilgrim (main.gd group_back) */
   groupBack = 0;
   /** pilgrim under the cursor (desktop) */
@@ -85,7 +90,7 @@ export class Pilgrims implements System {
     const scene = game.renderer.scene;
     this.nav = new NavBaker(game.world, game.seed);
     g.nav = this.nav;
-    this.lights = new LightPool(scene, game.quality.level === 'phone' ? 4 : 8);
+    this.lights = new LightPool(scene, game.quality.level === 'phone' ? 4 : 8, () => (game as unknown as { fx?: { lights?: ExternalLights } }).fx?.lights ?? null);
     this.labels = new WorldLabels(game.ui.root, game.renderer.camera);
     this.trails = new Trails(game.renderer.mountainUniforms);
     this.footprints = new Footprints(game.world);
@@ -191,7 +196,7 @@ export class Pilgrims implements System {
 
   /** the current beacon: the group walks there (through any guide lanterns first) */
   setGoal(pos: THREE.Vector3): void {
-    this.goal = pos.clone();
+    this._goal = pos.clone();
     this.guides.retarget();
   }
 
@@ -241,6 +246,12 @@ export class Pilgrims implements System {
     return f?.burst ? { burst: (p, s) => f.burst!(p, s) } : null;
   }
 
+  /** the real rules port (section B) is installed (not the UI's stub state) */
+  get rulesPort(): boolean {
+    const st = this.ext.state as (RunStateLike & { isStub?: boolean }) | undefined;
+    return !!st && !st.isStub;
+  }
+
   /** journey begun (rules port) or, without it, a goal has been set */
   get started(): boolean {
     const st = this.ext.state;
@@ -268,7 +279,7 @@ export class Pilgrims implements System {
     const s = this.ext.shades;
     if (!s) return false;
     if (s.near) return s.near(p, r);
-    return !!s.list?.some((sh) => sh.position.distanceTo(p) < r);
+    return !!s.list?.some((sh) => !sh.dying && (sh.position ?? sh.object?.position)!.distanceTo(p) < r);
   }
 
   tip(key: string, text: string): void {
@@ -369,9 +380,9 @@ export class Pilgrims implements System {
     this.game.rig.groupCentroid = () => (this.count() > 0 ? this.renderCentroid() : null);
     // No rules port yet (B): the UI's stub state, or none. Stand in for it so a normal run still has
     // pilgrims: the group waits at the camp, and walks uphill once the journey begins.
-    const st = this.ext.state as (RunStateLike & { isStub?: boolean }) | undefined;
-    if (!this.harness && (!st || st.isStub) && this.list.length === 0) this.harness = new TestHarness(this.game, this, true);
+    if (!this.harness && !this.rulesPort && this.list.length === 0) this.harness = new TestHarness(this.game, this, true);
     this.harness?.start();
+    this.nav.obstacles = () => this.ext.boulders?.obstacles?.() ?? [];
   }
 
   /** main-thread ms of this system (worst since resetPerf) */
@@ -444,7 +455,8 @@ export class Pilgrims implements System {
     this.part('walk');
 
     // Strays: lone pilgrims waiting on the mountainside join when the group passes.
-    for (const st of this.list) {
+    // (The rules port does this itself, and emits pilgrim:joined, when it is installed.)
+    if (!this.rulesPort) for (const st of this.list) {
       if (!st.stray || !st.alive) continue;
       for (const p of this.list) {
         if (p !== st && p.alive && !p.stray && p.position.distanceTo(st.position) < 7.0) {

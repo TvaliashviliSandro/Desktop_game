@@ -67,6 +67,8 @@ export class NavBaker {
   stats = { tiles: 0, workerMs: 0, worstWorkerMs: 0, mirrorMs: 0, worstMirrorMs: 0, columnsSent: 0, addMs: 0, worstAddMs: 0 };
   /** ask the worker for the walk-view polygons with each tile (small) */
   debugWanted = true;
+  /** navmesh obstacles (section B: game.boulders.obstacles) */
+  obstacles: (() => { position: THREE.Vector3; radius: number }[]) | null = null;
 
   readonly tiles = new Map<string, Tile>();
   private worker: Worker;
@@ -149,7 +151,11 @@ export class NavBaker {
   }
 
   /** nav_baker.gd notify_edit(): rebake what the edit touched (debounced). */
-  notifyEdit(b: EditBox): void {
+  notifyEdit(boxOrCenter: EditBox | THREE.Vector3, radius = 0): void {
+    const b: EditBox = 'x0' in boxOrCenter ? boxOrCenter : {
+      x0: Math.floor(boxOrCenter.x - radius), y0: Math.floor(boxOrCenter.y - radius), z0: Math.floor(boxOrCenter.z - radius),
+      x1: Math.ceil(boxOrCenter.x + radius), y1: Math.ceil(boxOrCenter.y + radius), z1: Math.ceil(boxOrCenter.z + radius),
+    };
     for (let cz = Math.floor((b.z0 - 2) / CHUNK); cz <= Math.floor((b.z1 + 2) / CHUNK); cz++)
       for (let cy = Math.floor((b.y0 - 2) / CHUNK); cy <= Math.floor((b.y1 + 2) / CHUNK); cy++)
         for (let cx = Math.floor((b.x0 - 2) / CHUNK); cx <= Math.floor((b.x1 + 2) / CHUNK); cx++) this.dirtyChunks.add(`${cx},${cy},${cz}`);
@@ -260,7 +266,14 @@ export class NavBaker {
       }
     this.phaseMs(ta);
     this.pending = null;
-    this.worker.postMessage({ type: 'bake', tx: t.tx, tz: t.tz, gen: t.want, debug: this.debugWanted });
+    // resting boulders are obstacles (boulders.gd add_to_nav_source)
+    const obstacles: number[] = [];
+    for (const o of this.obstacles?.() ?? []) {
+      const x0 = t.tx * TILE - o.radius - 2, z0 = t.tz * TILE - o.radius - 2;
+      if (o.position.x > x0 && o.position.x < x0 + TILE + 2 * o.radius + 4 && o.position.z > z0 && o.position.z < z0 + TILE + 2 * o.radius + 4)
+        obstacles.push(o.position.x, o.position.y, o.position.z, o.radius);
+    }
+    this.worker.postMessage({ type: 'bake', tx: t.tx, tz: t.tz, gen: t.want, debug: this.debugWanted, obstacles });
   }
 
   private phaseMs(ta: number): void {
@@ -381,7 +394,7 @@ export class NavBaker {
    * Straight path from `from` to `to` into `out` (reused Vector3s). Like a NavigationAgent3D path: when the
    * target can't be reached the path ends at the closest reachable point (Detour partial path).
    */
-  findPath(from: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3[], reach = 1.2): PathResult {
+  path(from: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3[], reach = 1.2): PathResult {
     const res: PathResult = { ok: false, reachable: false, final: from.clone() };
     out.length = 0;
     const q = this.query;
@@ -421,6 +434,13 @@ export class NavBaker {
     const f = res.final;
     res.reachable = Math.hypot(f.x - to.x, f.z - to.z) <= reach && Math.abs(f.y - to.y) < 2.5;
     return res;
+  }
+
+  /** Section B's shape (shades, ledges): a fresh straight path, [] when there is none. */
+  findPath(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
+    const out: THREE.Vector3[] = [];
+    this.path(from, to, out);
+    return out;
   }
 
   dispose(): void {

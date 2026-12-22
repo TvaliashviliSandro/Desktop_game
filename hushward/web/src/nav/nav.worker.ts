@@ -123,6 +123,29 @@ function meshColumn(cx: number, cz: number): { pos: Float32Array; idx: Int32Arra
   return { pos, idx };
 }
 
+/** Boulders as boxes of their size (x, y, z, r per obstacle): Recast sees a block nobody can climb. */
+function addBoxes(pos: Float32Array, idx: Int32Array, ob: number[]): { pos: Float32Array; idx: Int32Array } {
+  const n = ob.length / 4;
+  const np = new Float32Array(pos.length + n * 24), ni = new Int32Array(idx.length + n * 36);
+  np.set(pos);
+  ni.set(idx);
+  const F = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+  let v = pos.length / 3, o = idx.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z, r] = ob.slice(i * 4, i * 4 + 4);
+    const base = v;
+    for (const [sy, corners] of [[-r, 0], [r * 1.6, 1]] as const) {
+      void corners;
+      for (const [sx, sz] of [[-r, -r], [r, -r], [r, r], [-r, r]]) {
+        np[v * 3] = x + sx; np[v * 3 + 1] = y + sy; np[v * 3 + 2] = z + sz;
+        v++;
+      }
+    }
+    for (const f of F) ni[o++] = base + f;
+  }
+  return { pos: np, idx: ni };
+}
+
 /** walk_view.gd data: fan-triangulated polygons, rim flags (edges with no neighbour) and the rim edges. */
 function debugFrom(pm: RecastPolyMesh): TileDebug {
   const nvp = pm.nvp(), np = pm.npolys(), nvt = pm.nverts();
@@ -170,9 +193,10 @@ function debugFrom(pm: RecastPolyMesh): TileDebug {
   return { fill, rim, edges: new Float32Array(edges) };
 }
 
-function bake(tx: number, tz: number, genN: number, wantDebug: boolean): void {
+function bake(tx: number, tz: number, genN: number, wantDebug: boolean, obstacles: number[]): void {
   const t0 = performance.now();
-  const { pos, idx } = meshColumn(tx, tz);
+  let { pos, idx } = meshColumn(tx, tz);
+  if (obstacles.length) ({ pos, idx } = addBoxes(pos, idx, obstacles));
   const t1 = performance.now();
   const reply = (data: Uint8Array | null, polys: number, debug: TileDebug | null, error?: string): void => {
     const tr: Transferable[] = [];
@@ -239,7 +263,7 @@ self.onmessage = async (e: MessageEvent<NavRequest>) => {
     for (const c of m.cols) mirror.removeColumn(c.cx, c.cz);
   } else if (m.type === 'bake') {
     try {
-      bake(m.tx, m.tz, m.gen, m.debug);
+      bake(m.tx, m.tz, m.gen, m.debug, m.obstacles ?? []);
     } catch (err) {
       post({ type: 'tile', tx: m.tx, tz: m.tz, gen: m.gen, data: null, polys: 0, tris: 0, msMesh: 0, msBake: 0, debug: null, error: String(err) });
     }

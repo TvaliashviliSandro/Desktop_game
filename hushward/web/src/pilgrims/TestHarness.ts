@@ -32,8 +32,16 @@ export class TestHarness {
   private choosing = false;
   private waitT = 0;
 
+  /** with the rules port installed the harness only watches: Run spawns the group and sets the beacons */
+  private passive = false;
+
   start(): void {
     const g = this.game, w = g.world;
+    if (this.mgr.rulesPort) {
+      this.passive = true;
+      (g as unknown as { state?: { begin(): void } }).state?.begin();
+      return;
+    }
     const s = g.spawn;
     // candidate goals on a fan 45-65 m uphill (toward -Z), higher than the camp
     for (let a = -0.8; a <= 0.8; a += 0.1)
@@ -54,7 +62,7 @@ export class TestHarness {
     const out: THREE.Vector3[] = [];
     let best: THREE.Vector3 | null = null, fallback: THREE.Vector3 | null = null;
     for (const c of this.cands) {
-      const r = this.mgr.nav.findPath(s, c, out);
+      const r = this.mgr.nav.path(s, c, out);
       if (r.reachable && (!best || c.y > best.y)) best = c;
       if (!fallback || c.y > fallback.y) fallback = c;
     }
@@ -79,6 +87,16 @@ export class TestHarness {
 
   fixedUpdate(dt: number): void {
     this.t += dt;
+    const st = (this.game as unknown as { state?: { started: boolean; begin(): void } }).state;
+    if (this.passive && st && !st.started) st.begin(); // (Run may not have been ready at start())
+    if (this.passive && this.goalT < 0) {
+      if (st && !st.started) return;
+      if (!this.mgr.goal || !this.mgr.count()) return;
+      this.goal.copy(this.mgr.goal);
+      this.start0.copy(this.mgr.centroid());
+      this.goalT = this.t;
+    }
+    if (this.passive) this.goal.copy(this.mgr.goal ?? this.goal);
     if (this.choosing) {
       // bake the fan right away (even behind the title screen); send them once the journey begins
       this.waitT += dt;
@@ -135,7 +153,7 @@ export class TestHarness {
     const out: THREE.Vector3[] = [];
     return {
       assembleChunk: med(() => st.assemble(cx, cy, cz, buf)),
-      findPath60m: p ? med(() => this.mgr.nav.findPath(p.position, this.goal, out)) : -1,
+      findPath60m: p ? med(() => this.mgr.nav.path(p.position, this.goal, out)) : -1,
       pilgrimStep: p ? med(() => p.fixedUpdate(1 / 60)) : -1,
       surfaceY: med(() => this.game.world.surfaceY(c.x, c.z, c.y + 0.8)),
     };

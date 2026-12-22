@@ -227,6 +227,11 @@ export class Pilgrim {
     this.mgr.onLost(this, reason);
   }
 
+  /** Gathering Fire newcomers (section B): sing at the beacon */
+  sing(): void {
+    if (this.state !== PState.QUIETED) this.state = PState.SING;
+  }
+
   /** A shade of the Hush is touching us: our light drains and we panic. */
   drain(dt: number): void {
     if (this.state === PState.QUIETED) return;
@@ -514,7 +519,7 @@ export class Pilgrim {
   private repath(): void {
     const nav = this.mgr.nav;
     this.navVersion = nav.version;
-    const r = nav.findPath(this.position, this.target, this.path, 1.2);
+    const r = nav.path(this.position, this.target, this.path, 1.2);
     this.pathIdx = 0;
     this.pathReachable = r.reachable;
     this.pathFinal.copy(r.final);
