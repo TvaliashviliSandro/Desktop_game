@@ -68,6 +68,15 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22 ~09:40 UTC: WEB VERSION decided (user)
+- User: OpenGL build looks great but lags at start and at each beacon (strong phone). Sticks useless (hidden);
+  Move + pinch + one-finger drag is liked. User asked: build the game on WEB in this branch, and use GitHub
+  Actions to produce an APK.
+- Plan: hushward/web/ (Vite + TS + three.js, FastNoiseLite JS, surface-nets voxel terrain in workers,
+  recast-navigation JS, jolt-physics JS, meshoptimizer JS). Phase 1 running: foundation agent (engine/terrain/
+  camera/touch, web/ARCHITECTURE.md) + packaging agent (Capacitor in web/android, .github/workflows/android-web.yml
+  -> branch android-web-build). Phase 2 after foundation: parallel ports of pilgrims+nav, gameplay systems, UI+audio.
+
 ### 2026-12-22: user tested the phone build: "terrible" (camera, glitching graphics)
 - Fixes: phones now use the OpenGL (gl_compatibility) renderer instead of Vulkan Mobile (glitches); Move mode
   (spirit.nav_mode, default on phones: drags only move the camera); two analog sticks + Move button
