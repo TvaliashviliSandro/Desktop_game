@@ -143,10 +143,14 @@ export class Run implements System {
     if (this.loaded) this.applyRestore(this.loaded);
     else {
       this.sys.hush.setLevel(g.spawn.y - 26);
-      this.placeNextBeacon(this.spawn);
+      // the strays (rng) wait for the beacon, as in Godot (they need it to exist)
+      this.placeNextBeacon(this.spawn, () => {
+        this.placeStrays();
+        if (this.started) this.sendPilgrims();
+      });
       pilgrimsOf(g)?.spawnGroup(this.spawn.clone(), START_PILGRIMS);
     }
-    this.placeStrays();
+    if (this.loaded) this.placeStrays();
     this.ready = true;
     this.game.events.emit('run:ready', { continued: !!this.loaded });
     if (new URLSearchParams(location.search).has('autostart')) this.begin();
@@ -198,8 +202,17 @@ export class Run implements System {
 
   // ------------------------------------------------------------------------------------- beacons
 
-  /** main.gd _place_next_beacon (same rng calls) */
-  private placeNextBeacon(from: THREE.Vector3): void {
+  /** candidates drawn, waiting for the navmesh to cover them (see placeNextBeacon) */
+  private pendingBeacon: { from: THREE.Vector3; cands: { p: THREE.Vector3; score: number }[]; best: THREE.Vector3; t0: number; then: () => void } | null = null;
+
+  /**
+   * main.gd _place_next_beacon. The rng calls are Godot's (the direction, then all 14 candidates are drawn
+   * up front); the choice then prefers a site the pilgrims can actually reach: once the navmesh tiles
+   * around the candidates are baked (a few seconds, behind the title screen or the singing), the best-scoring
+   * candidate whose base the navmesh reaches from the group within 2.5 m wins. Old choice if none can be
+   * reached (or no navmesh within 12 s). `then` runs once the beacon exists (strays, routing).
+   */
+  private placeNextBeacon(from: THREE.Vector3, then: () => void = () => {}): void {
     const g = this.game, rng = g.rng, w = g.world;
     const idx = this.list.length;
     const spacing = Math.min(55 + idx * 12, 100);
@@ -209,11 +222,13 @@ export class Run implements System {
     const wantY = idx === 0 ? from.y + 8 : Infinity;
     const best = guess.clone();
     let bestY = -Infinity, bestScore = Infinity;
+    const cands: { p: THREE.Vector3; score: number }[] = [];
     for (let i = 0; i < 14; i++) {
       const cx = guess.x + rng.randfRange(-22, 22);
       const cz = guess.z + rng.randfRange(-22, 22);
       const y = w.groundHeight(cx, cz);
       const score = wantY === Infinity ? -y : Math.abs(y - wantY) + Math.abs(w.groundHeight(cx + 3, cz) - y) * 3;
+      cands.push({ p: new THREE.Vector3(cx, y, cz), score });
       if (score < bestScore) {
         bestScore = score;
         bestY = y;
@@ -221,7 +236,44 @@ export class Run implements System {
       }
     }
     best.y = bestY;
-    const b = this.makeBeacon(idx, best);
+    const nav = navOf(g) as { path?: unknown } | undefined;
+    const ps = pilgrimsOf(g) as unknown as { extraCover?: THREE.Vector3[] } | undefined;
+    if (nav?.path && ps?.extraCover) {
+      ps.extraCover.push(...cands.map((c) => c.p));
+      this.pendingBeacon = { from: from.clone(), cands, best, t0: performance.now(), then };
+      return;
+    }
+    this.finishBeacon(from, best);
+    then();
+  }
+
+  /** a pending beacon: choose once its candidates are on the navmesh (called every fixed step) */
+  private pollBeacon(): void {
+    const pb = this.pendingBeacon;
+    if (!pb) return;
+    const nav = navOf(this.game) as { path(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3[], reach: number): { reachable: boolean }; coverComplete(): boolean };
+    const waited = performance.now() - pb.t0;
+    if (!nav.coverComplete() && waited < 12000) return;
+    const from = groupOf(this.game).length ? this.centroid().clone() : this.spawn.clone();
+    const out: THREE.Vector3[] = [];
+    let pick: THREE.Vector3 | null = null;
+    for (const c of [...pb.cands].sort((a, b) => a.score - b.score)) {
+      if (nav.path(from, c.p, out, 2.5).reachable) {
+        pick = c.p;
+        break;
+      }
+    }
+    const ps = pilgrimsOf(this.game) as unknown as { extraCover?: THREE.Vector3[] } | undefined;
+    if (ps?.extraCover) ps.extraCover.length = 0;
+    this.pendingBeacon = null;
+    console.info(`BEACON ${this.list.length}: ${pick ? 'reachable site' : 'no reachable candidate, old choice'} after ${(waited / 1000).toFixed(1)} s`);
+    this.finishBeacon(pb.from, (pick ?? pb.best).clone());
+    pb.then();
+  }
+
+  private finishBeacon(from: THREE.Vector3, best: THREE.Vector3): void {
+    const g = this.game;
+    const b = this.makeBeacon(this.list.length, best);
     this.current = b;
     this.updateRegion(b.index);
     this.clock.after(3, () => {
@@ -297,7 +349,10 @@ export class Run implements System {
   /** after the singing: the next beacon wakes (main.gd _update_game, _sing_t) */
   private nextLeg(): void {
     const cur = this.current!;
-    this.placeNextBeacon(cur.position);
+    this.placeNextBeacon(cur.position, () => this.nextLegReady());
+  }
+
+  private nextLegReady(): void {
     this.placeStrays();
     this.sendPilgrims();
     const b = this.current!;
@@ -419,6 +474,7 @@ export class Run implements System {
 
   fixedUpdate(dt: number): void {
     this.clock.tick(dt);
+    this.pollBeacon();
     for (const b of this.list) b.tick(dt);
     const g = this.game;
     const eco = g.economy;
