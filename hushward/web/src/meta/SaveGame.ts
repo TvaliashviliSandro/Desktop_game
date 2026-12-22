@@ -80,6 +80,10 @@ export class SaveGame {
     if (!st || st.gameOver || st.beaconsLit < 1) return false;
     if (st.beaconsLit === this.lastLit) return false;
     const serializeRun = st.serializeRun?.bind(st) ?? g.serializeRun?.bind(g);
+    const run = serializeRun ? serializeRun() : null;
+    // the rules port can't describe the run yet (the next beacon is still being chosen while they sing):
+    // wait for beacon:next; a checkpoint without the run would Continue into a fresh mountain
+    if (serializeRun && !run) return false;
     const d: SaveData = {
       v: 1,
       seed: this.game.seed,
@@ -88,7 +92,7 @@ export class SaveGame {
       climb: st.maxClimb,
       lanterns: g.pilgrims?.alive().filter((p) => !p.stray).length ?? 0,
       echo: this.game.economy.echo,
-      run: serializeRun ? serializeRun() : null,
+      run,
       pilgrims: g.pilgrims?.serialize?.() ?? [],
       time: Date.now(),
     };

@@ -104,14 +104,22 @@ const t1 = await page.evaluate(() => ({ tool: window.hush.tools.tool, move: wind
 check('tap on the Bridge tile picks Bridge, no edit', t1.tool === 2 && !t1.move && t1.undo === 0, JSON.stringify(t1));
 
 // tap-to-jump on an edge marker (Lio is off to the east)
-await page.evaluate(() => { window.hush.rig.following = true; });
-await page.waitForTimeout(600);
+await page.evaluate(() => {
+  const g = window.hush, p = g.pilgrims.all()[5], c = g.pilgrims.centroid();
+  if (!g.state.halted) g.state.toggleHalt();
+  p.position.set(c.x + 70, g.world.groundHeight(c.x + 70, c.z) + 0.2, c.z); // a stuck pilgrim off to the east
+  window.__pin = true;
+  g.addSystem({ fixedUpdate() { if (window.__pin) { p.stuck = true; p.position.set(c.x + 70, g.world.groundHeight(c.x + 70, c.z) + 0.2, c.z); } } });
+  g.rig.following = true;
+});
+await page.waitForTimeout(900);
 const edge = await page.evaluate(() => { const e = [...document.querySelectorAll('.indicators .edge.pilgrim')].find((x) => x.style.display !== 'none'); if (!e) return null; const r = e.querySelector('.disc').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 if (edge) {
   if (phone) await page.touchscreen.tap(edge.x, edge.y); else await page.mouse.click(edge.x, edge.y);
   await page.waitForTimeout(300);
 }
 const j = await page.evaluate(() => { const r = window.hush.rig; const p = window.hush.pilgrims.all()[5].position; return { following: r.following, d: Math.hypot(r.focus.x - p.x, r.focus.z - p.z), undo: window.hush.tools.undoStack.length }; });
+await page.evaluate(() => { window.__pin = false; const g = window.hush; g.pilgrims.all()[5].stuck = false; if (g.state.halted) g.state.toggleHalt(); g.rig.following = true; });
 check('tap an edge "?" jumps the camera there (no edit)', !!edge && !j.following && j.d < 1 && j.undo === 0, JSON.stringify({ edge, ...j }));
 
 // UI cost per frame
@@ -128,19 +136,24 @@ const cost = await page.evaluate(async () => {
 console.log('UI update ms/frame', JSON.stringify(cost));
 check('UI update cheap (avg < 1 ms)', cost.avg < 1, '');
 
-// checkpoint at a lit beacon → Continue on the title → restore
-await page.evaluate(() => { const st = window.hush.state; st.beaconsLit = 2; st.maxClimb = 33; window.hush.events.emit('beacon:next', { index: 2, kind: 0, position: window.hush.spawn }); });
-await page.waitForTimeout(800);
+// checkpoint at a lit beacon → Continue on the title → restore (the real rules: the group lights the beacon)
+await page.evaluate(async () => {
+  const g = window.hush, b = g.beacons.current.position;
+  for (const p of g.pilgrims.alive()) if (!p.stray) p.position.set(b.x + (Math.random() - 0.5) * 2, b.y + 0.5, b.z + 1.5);
+});
+await page.waitForFunction(() => { const s = JSON.parse(localStorage.getItem('hushward_save') || 'null'); return s && s.run; }, null, { timeout: 90000 }).catch(() => {});
 const saved = await page.evaluate(() => localStorage.getItem('hushward_save'));
-check('checkpoint written when the next beacon wakes', !!saved && JSON.parse(saved).lit === 2, saved?.slice(0, 120));
+check('checkpoint written when the next beacon wakes (with the run)', !!saved && JSON.parse(saved).lit === 1 && !!JSON.parse(saved).run, saved?.slice(0, 120));
 await page.goto(url);
 await page.waitForFunction(() => window.hush?.ready && window.hushUI?.title.visible, null, { timeout: 120000 });
 const cbtn = await page.evaluate(() => { const b = document.querySelector('.title-screen .continue'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, text: b.textContent }; });
-check('title shows Continue with the summary', !!cbtn && /beacon 2/.test(cbtn.text), cbtn?.text);
+check('title shows Continue with the summary', !!cbtn && /beacon 1/.test(cbtn.text), cbtn?.text);
+const nav = page.waitForURL(/continue=1/, { timeout: 30000 }).catch(() => null);
 if (cbtn) { if (phone) await page.touchscreen.tap(cbtn.x, cbtn.y); else await page.mouse.click(cbtn.x, cbtn.y); }
-await page.waitForTimeout(1500);
-const r = await page.evaluate(() => ({ started: window.hush.state.started, lit: window.hush.state.beaconsLit, climb: window.hush.state.maxClimb }));
-check('Continue restores the run (stub restoreRun)', r.started && r.lit === 2 && r.climb === 33, JSON.stringify(r));
+await nav;
+await page.waitForFunction(() => window.hush?.state?.started, null, { timeout: 120000 }).catch(() => {});
+const r = await page.evaluate(() => ({ started: window.hush.state.started, lit: window.hush.state.beaconsLit, beacons: window.hush.beacons.list.length }));
+check('Continue restores the run', r.started && r.lit === 1 && r.beacons === 2, JSON.stringify(r));
 // game over erases the checkpoint
 await page.evaluate(() => { const st = window.hush.state; st.gameOver = true; window.hush.events.emit('game:over', { victory: false }); });
 await page.waitForTimeout(300);
