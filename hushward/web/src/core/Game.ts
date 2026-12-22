@@ -52,6 +52,8 @@ export class Game {
   readonly fixedDt = 1 / 60;
   /** game speed (1x / 2x / 3x in the dock) */
   timeScale = 1;
+  /** fixed steps per frame at most (tests raise it to run the simulation faster than the renderer) */
+  maxSteps = 5;
   paused = false;
   /** world time in simulated seconds */
   time = 0;
@@ -158,14 +160,14 @@ export class Game {
     if (!this.paused && this.ready) {
       this.acc += dt * this.timeScale;
       let steps = 0;
-      while (this.acc >= this.fixedDt && steps < 5) {
+      while (this.acc >= this.fixedDt && steps < this.maxSteps) {
         this.acc -= this.fixedDt;
         this.time += this.fixedDt;
         this.economy.fixedUpdate(this.fixedDt);
         for (const s of this.systems) s.fixedUpdate?.(this.fixedDt);
         steps++;
       }
-      if (steps === 5) this.acc = 0; // never spiral
+      if (steps === this.maxSteps) this.acc = 0; // never spiral
     }
     const alpha = this.acc / this.fixedDt;
     for (const s of this.systems) s.update?.(dt, alpha);

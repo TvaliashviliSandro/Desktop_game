@@ -123,6 +123,9 @@ export class Pilgrim {
   readonly pathFinal = new THREE.Vector3();
   private repathT = 0;
   private navVersion = -1;
+  /** path-following diagnostics (scripts/path-test.mjs): replans, failed/partial paths, seconds the body was
+   *  blocked by rock while the path said go, seconds in the air, last path length vs straight distance */
+  readonly dbg = { replans: 0, noPath: 0, partial: 0, blockedS: 0, airS: 0, pathLen: 0, straight: 0 };
 
   private noProgressT = 0;
   private readonly lastProgressPos = new THREE.Vector3();
@@ -337,6 +340,7 @@ export class Pilgrim {
       const nx = p.x + v.x * dt, nz = p.z + v.z * dt;
       if (v.x * v.x + v.z * v.z > 1e-6) {
         if (!this.tryStep(nx, nz) && !this.tryStep(nx, p.z) && !this.tryStep(p.x, nz)) {
+          if (dx * dx + dz * dz > 0.25) this.dbg.blockedS += dt;
           v.x *= 0.2;
           v.z *= 0.2;
         }
@@ -354,6 +358,7 @@ export class Pilgrim {
       }
     } else {
       // falling
+      this.dbg.airS += dt;
       const y0 = p.y;
       v.y -= GRAVITY * dt;
       this.fallStartV = Math.max(this.fallStartV, -v.y);
@@ -528,6 +533,14 @@ export class Pilgrim {
     this.pathFinal.copy(r.final);
     // skip the start point
     if (this.path.length > 1) this.pathIdx = 1;
+    const d = this.dbg;
+    d.replans++;
+    if (!r.ok) d.noPath++;
+    else if (!r.reachable) d.partial++;
+    let len = 0;
+    for (let i = 1; i < this.path.length; i++) len += this.path[i].distanceTo(this.path[i - 1]);
+    d.pathLen = len;
+    d.straight = this.position.distanceTo(this.target);
   }
 
   /** path_desired_distance 0.9: the next corner not yet reached. */
