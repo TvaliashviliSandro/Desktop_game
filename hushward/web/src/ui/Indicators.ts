@@ -100,7 +100,20 @@ export class Indicators {
   }
 
   private placeEdge(m: Marker, x: number, y: number, label: string): void {
-    const [px, py, dx, dy] = this.edgePoint(x, y);
+    let [px, py, dx, dy] = this.edgePoint(x, y);
+    // never under a button (the phone's thumb cluster lives on the right edge): slide up or left of it
+    const M = 34;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const r of this.avoid) {
+        if (!r.width || px < r.left - M || px > r.right + M || py < r.top - M || py > r.bottom + M) continue;
+        const up = r.top - M, left = r.left - M;
+        if (up >= this.safe.y0 && (py - up <= px - left || left < this.safe.x0)) py = up;
+        else px = left;
+        moved = true;
+      }
+      if (!moved) break;
+    }
     m.e.style.display = '';
     m.e.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`;
     m.arrow.style.transform = `rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;

@@ -318,7 +318,8 @@ export class UI {
       const p = this.phone;
       const s = p.status.getBoundingClientRect(), more = p.more.getBoundingClientRect();
       const fab = p.fab.getBoundingClientRect(), halt = p.halt.getBoundingClientRect(), undo = p.undo.getBoundingClientRect();
-      const avoid = [s, more, fab, halt, undo];
+      const avoid = [s, more, fab, halt, undo, p.hush.getBoundingClientRect()];
+      if (p.recenter.classList.contains('show')) avoid.push(p.recenter.getBoundingClientRect());
       const tip = this.tips.root.getBoundingClientRect();
       if (tip.width) avoid.push(tip);
       this.indicators.avoid = avoid;
