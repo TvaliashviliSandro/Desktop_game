@@ -68,6 +68,13 @@ Ship a downloadable Windows build as a GitHub release on TvaliashviliSandro/desk
 ## Status log
 (newest first; each hourly check-in appends here)
 
+### 2026-12-22 ~15:00 UTC: WEB VERSION PLAYABLE (all parts merged + integration pass)
+- A (pilgrims/nav), B (rules), C (UI/audio/meta) merged into hushward; integration 14c9462..071944d: reachable
+  beacons, lantern removal at low Echo, smaller build, shader precompile, unbury fix. Journey bot
+  (web/scripts/journey-test.mjs), 3 seeds: 4/2/3 beacons, 0 lost, 0 errors, Continue OK. Worst frames <=33 ms
+  except one 47-119 ms frame building the first cairn (normally behind the title). Not yet on a real phone.
+- Next: the user's phone test of the web APK (android-web-build). Open: first-cairn build split across frames.
+
 ### 2026-12-22 ~11:00 UTC: web foundation done, phase 2 running
 - Foundation (web/): terrain matches Godot per seed, worker meshing, LOD streaming, editing/undo/IndexedDB,
   camera, touch Move mode; phone sim worst frame 8.4 ms. CI: .github/workflows/android-web.yml -> branch
