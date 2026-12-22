@@ -873,13 +873,13 @@ def limiter(x, ceiling, win=0.02):
     return x * gs
 
 
-def master_calm(out, wav_path):
+def master_calm(out, wav_path, ceiling=0.9):
     """Like master(), but a gentle look-ahead limiter instead of a soft clipper (orchestral peaks)."""
     rms = np.sqrt(np.mean(out ** 2))
     x = out * (10 ** (-18.5 / 20) / rms)
     lufs = None
     for _ in range(5):
-        y = limiter(x, 0.9)
+        y = limiter(x, ceiling)
         write_wav(wav_path, y)
         lufs = measure_lufs(wav_path)
         if lufs is None or abs(lufs - TARGET_LUFS) < 0.2:
@@ -908,12 +908,13 @@ STEM_FX = {  # stem: (eq points or None, reverb send)
     "drone": ([(25, -30), (45, 0), (350, 0), (900, -12), (2500, -36)], 0.3),
     "perc_low": ([(30, -24), (50, 0), (1200, 0), (3500, -14), (7000, -34)], 0.35),
     "perc_hi": ([(400, -24), (900, 0), (4500, 0), (7000, -12), (10000, -34)], 0.3),
+    "pizz": ([(40, -30), (70, 0), (250, 2), (900, 0), (2000, -6), (4000, -20), (8000, -40)], 0.4),
     "gurdy": ([(150, -30), (300, -3), (1100, 3), (2600, 2), (4000, -6), (7000, -26)], 0.4),
     "gurdy_drone": ([(40, -30), (80, 0), (300, 0), (1100, 1), (2500, -8), (5000, -30)], 0.35),
 }
 STEM_LEVEL = {"harp": 1.1, "lute": 2.3, "flute": 0.55, "horn": 1.0, "horn_pad": 0.8, "strings": 0.55, "strings_mel": 0.5,
               "cello": 0.45, "cello_bass": 0.7, "choir": 1.0, "choir_mel": 1.0, "bells": 0.45, "drone": 0.5,
-              "perc_low": 0.8, "perc_hi": 0.35, "gurdy": 0.6, "gurdy_drone": 0.15}
+              "perc_low": 0.8, "perc_hi": 0.35, "gurdy": 0.6, "gurdy_drone": 0.15, "pizz": 1.6}
 AIR = [(1500, 0), (3500, 3), (7000, 4), (10000, 0), (14000, -12)]
 PAD_INSTS = {"strings": "strings", "choir": "choir", "horns": "horn_pad", "cello_bass": "cello_bass", "drone": "drone"}
 
@@ -996,13 +997,16 @@ class FantasySong(Song):
                 x = self.ks(f, min(t60 * 1.1, 7.0), 0.45, 0.17, t60, rng)
                 t = np.arange(len(x)) / SR
                 x = x + 0.35 * np.sin(2 * np.pi * f * t) * np.exp(-t / (t60 * 0.3)) * np.minimum(1, t / 0.004)
+            elif inst == "pizz":  # pizzicato string section: short, dark, a little ensemble spread
+                t60 = float(np.clip(0.55 * (220 / f) ** 0.3, 0.25, 0.8))
+                x = self.ks(f, t60 * 1.3, 0.22, 0.2, t60, rng) + 0.7 * self.ks(f * 1.003, t60 * 1.3, 0.2, 0.22, t60, rng)
             else:  # lute: two slightly detuned courses, brighter, shorter
                 t60 = float(np.clip(2.6 * (220 / f) ** 0.5, 0.9, 3.5))
                 ring = min(t60 * 1.1, 4.0)
                 x = self.ks(f, ring, 0.42, 0.13, t60, rng) + 0.8 * self.ks(f * 1.0016, ring, 0.38, 0.15, t60, rng)
             self.cache[key] = x / (np.abs(x).max() + 1e-9)
         x = self.cache[key].copy()
-        hold = dur * 2.0 + 0.4 if inst == "lute" else dur * 3 + 1.0
+        hold = {"lute": dur * 2.0 + 0.4, "pizz": min(dur, 0.5)}.get(inst, dur * 3 + 1.0)
         nh = int(hold * SR)
         if nh < len(x):  # damp the string
             nr = min(len(x) - nh, int(0.25 * SR))
@@ -1142,7 +1146,7 @@ class FantasySong(Song):
             x, st = self.choir_voice(m, dur, vel, 0.25), "choir_mel"
         elif inst in ("celesta", "glock"):
             x, st = self.bell(inst, m, vel), "bells"
-        elif inst in ("harp", "lute"):
+        elif inst in ("harp", "lute", "pizz"):
             x, st = self.pluck(inst, m, dur, vel), inst
         else:
             raise ValueError(inst)
@@ -1202,6 +1206,56 @@ class FantasySong(Song):
                 for j, tok in enumerate("5ot"):
                     self.play_note(p["inst"], self.chord_tone(ch, tok, p.get("base", 38)), 4.0, p.get("v", 0.5) * 0.8,
                                    self.T(b, 0) + 0.09 * (j + 1), -0.2 + 0.2 * j, g)
+
+    def part_strum(self, sb, sec, p):
+        """Strummed chords. Pattern per bar: D = down-strum (bass + chord, low to high), d = soft down-strum,
+        u = up-strum (top three strings, high to low), x = all strings at once, short (a muted "chuck"
+        or a pizzicato chord), . = rest."""
+        pat = p["pat"]
+        step = self.BU / len(pat)
+        inst = p.get("with", "lute")
+        lo, hi = p.get("lo", 52), p.get("hi", 67)
+        for i in range(sec["bars"]):
+            b = sb + i
+            if b == self.nbars - 1 and i > 0 and p.get("stop_last", True):
+                pat_b = pat[0] + "." * (len(pat) - 1)
+            else:
+                pat_b = pat
+            g = p.get("g", 1.0) * self.dyn(sec, i / sec["bars"])
+            hits = [k for k, c in enumerate(pat_b) if c != "."]
+            for j, k in enumerate(hits):
+                c = pat_b[k]
+                u = k * step
+                ch = self.chord_at(b, u)
+                v = voice_chord(ch, None, lo, hi)
+                bass = self.chord_tone(ch, "R", p.get("base", 40))
+                nxt = hits[j + 1] * step if j + 1 < len(hits) else self.BU
+                dur = (nxt - u) * self.US
+                vel = p.get("v", 0.5) * {"D": 1.0, "d": 0.7, "u": 0.6, "x": 0.75}[c] * (0.9 + 0.2 * self.rng.random())
+                if c in "Dd":
+                    notes, spread = [bass] + v, 0.018
+                elif c == "u":
+                    notes, spread = v[-3:][::-1], 0.012
+                else:
+                    notes, spread, dur = v, 0.004, min(dur, 0.18)
+                t0 = self.T(b, u) + self.rng.normal(0, 0.004)
+                for n_i, m in enumerate(notes):
+                    self.play_note(inst, m, dur, vel * (0.85 + 0.15 * (n_i == 0)), t0 + n_i * spread,
+                                   -0.3 + 0.6 * n_i / max(1, len(notes) - 1), g)
+
+    def part_gliss(self, sb, sec, p):
+        """A harp glissando through the song's scale from lo to hi (or down), starting at bar 'at'."""
+        scale = [(self.s["key"] + d) % 12 for d in self.s["scale"]]
+        lo, hi = p.get("lo", 50), p.get("hi", 86)
+        notes = [m for m in range(lo, hi + 1) if m % 12 in scale]
+        if p.get("down"):
+            notes = notes[::-1]
+        t0 = self.T(sb + p.get("at", 0), p.get("unit", 0))
+        dt = p.get("dur", 1.2) / len(notes)
+        g = p.get("g", 1.0)
+        for i, m in enumerate(notes):
+            vel = p.get("v", 0.45) * (0.6 + 0.4 * i / len(notes))
+            self.play_note(p.get("with", "harp"), m, 1.5, vel, t0 + i * dt, -0.5 + i / len(notes), g)
 
     def part_sparkle(self, sb, sec, p):
         last = None
@@ -1312,6 +1366,10 @@ class FantasySong(Song):
                     self.part_perc(sb, sec, p)
                 elif inst == "sparkle":
                     self.part_sparkle(sb, sec, p)
+                elif inst == "strum":
+                    self.part_strum(sb, sec, p)
+                elif inst == "gliss":
+                    self.part_gliss(sb, sec, p)
                 elif "pat" in p:
                     self.part_arp(sb, sec, p)
                 else:
@@ -1577,53 +1635,55 @@ FANTASY = [_lantern_road(), _hollow(), _procession(), _embers()]
 
 
 def _mistfall_jig():
-    pick = P("lute", pat="R5oto5", v=0.5, base=38)
-    light = P("lute", pat="R..o..", v=0.42, base=38)
-    drum = P("perc", pat={"dum": "D..d..", "tek": "..t..t"}, g=0.22)
+    # Opens with a bodhran-style hand drum alone, then a strummed lute; the bed is strummed, not picked.
+    strum = P("strum", pat="D.uD.u", v=0.45, base=38, lo=50, hi=66)
+    strum_l = P("strum", pat="d.....", v=0.4, base=38, lo=50, hi=66)
+    drum = P("perc", pat={"dum": "D..d..", "tek": "..t..t"}, g=0.24)
+    pizz = P("pizz", pat="R..5..", v=0.55, base=38)
     return dict(
         file="09_the_slow_jig_of_mistfall_pass", title="The Slow Jig of Mistfall Pass", seed=909, bpm=58,
         beat_units=3, meter=6, key=2, scale=[0, 2, 4, 5, 7, 9, 10], rev_time=2.8, rev_gain=0.42,
         master_eq=[(1500, 0), (3500, 2), (7000, 3), (10000, 0), (14000, -12)],
         progs={
-            "intro": "D C D G", "A": "D C D G D C Em Am D C D G D C C D", "A2": "D C D G D C C D",
+            "drum": "D D", "pre": "C D", "A": "D C D G D C Em Am D C D G D C C D", "A2": "D C D G D C C D",
             "B": "G D C D G Em Am D G D C D G Em C D", "C": "Bm G A D Bm G C D", "outro": "D C D G D C D D",
         },
         themes={
-            "A1": "A4:2 D5:1 F#5:2 D5:1 | E5:2 C5:1 G4:2 C5:1 | D5:2 F#5:1 A5:2 F#5:1 | G5:3 D5:2 B4:1 | A4:2 D5:1 F#5:2 A5:1 | G5:2 E5:1 C5:2 E5:1 | D5:2 B4:1 G4:2 B4:1 | A4:3 C5:2 E5:1",
-            "A2": "A4:2 D5:1 F#5:2 D5:1 | E5:2 C5:1 G4:2 C5:1 | D5:2 F#5:1 A5:2 F#5:1 | G5:3 D5:2 B4:1 | A4:2 D5:1 F#5:2 A5:1 | G5:2 E5:1 C5:2 E5:1 | E5:2 D5:1 C5:2 A4:1 | D5:5 r:1",
+            "A1": "A5:3 F#5:2 D5:1 | E5:2 G5:1 C5:3 | F#5:2 E5:1 D5:2 A4:1 | B4:3 G4:3 | A5:3 F#5:2 A5:1 | G5:2 E5:1 C5:2 E5:1 | D5:2 B4:1 G4:2 B4:1 | A4:3 C5:2 E5:1",
+            "A2": "A5:3 F#5:2 D5:1 | E5:2 G5:1 C5:3 | F#5:2 E5:1 D5:2 A4:1 | B4:3 G4:3 | A5:3 F#5:2 A5:1 | G5:2 E5:1 C5:2 E5:1 | E5:2 D5:1 C5:2 A4:1 | D5:5 r:1",
             "B1": "B4:3 A4:2 G4:1 | F#4:3 D4:3 | E4:2 G4:1 C5:2 E5:1 | D5:5 r:1 | B4:2 D5:1 G5:2 D5:1 | E5:2 D5:1 B4:2 G4:1 | A4:2 C5:1 E5:2 C5:1 | D5:3 C5:2 A4:1",
             "B2": "B4:3 A4:2 G4:1 | F#4:3 D4:3 | E4:2 G4:1 C5:2 E5:1 | D5:5 r:1 | B4:2 D5:1 G5:2 D5:1 | E5:2 D5:1 B4:2 G4:1 | C5:2 E5:1 G5:2 E5:1 | D5:6",
             "C": "F#5:3 D5:2 B4:1 | G4:3 B4:2 D5:1 | E5:3 C#5:2 A4:1 | D5:5 r:1 | B4:2 D5:1 F#5:3 | G5:2 F#5:1 E5:2 D5:1 | E5:3 C5:3 | D5:3 A4:3",
-            "frag": "A4:2 D5:1 F#5:2 D5:1 | E5:2 C5:1 G4:2 C5:1 | D5:2 F#5:1 A5:2 F#5:1 | G5:3 D5:3 | r:6 | r:6 | r:6 | D5:6",
+            "frag": "A5:3 F#5:2 D5:1 | E5:2 G5:1 C5:3 | F#5:2 E5:1 D5:2 A4:1 | B4:3 G4:3 | r:6 | r:6 | r:6 | D5:6",
         },
         sections=[
-            dict(name="intro", bars=4, prog="intro", parts=[pick]),
-            dict(name="A", bars=16, prog="A", parts=[P("flute", play=["A1", "A2"], v=0.7, orn=0.25), pick, drum]),
-            dict(name="B", bars=16, prog="B", parts=[P("lute", play=["B1", "B2"], v=0.75, pan=0.1), light,
-                                                    P("cello_bass", g=0.3, lo=38), drum]),
+            dict(name="drum", bars=2, prog="drum", parts=[P("perc", pat={"dum": "D.tD.t", "tek": "..t..t"}, g=0.3)]),
+            dict(name="strum-in", bars=2, prog="pre", parts=[strum, drum]),
+            dict(name="A", bars=16, prog="A", parts=[P("flute", play=["A1", "A2"], v=0.7, orn=0.25), strum, drum]),
+            dict(name="B", bars=16, prog="B", parts=[P("lute", play=["B1", "B2"], v=0.75, pan=0.1), pizz, strum_l, drum]),
             dict(name="A2", bars=16, prog="A", parts=[P("lute", play=["A1"], v=0.75, pan=0.1),
-                                                     P("flute", play=[8, "A2"], v=0.7, orn=0.4), light,
+                                                     P("flute", play=[8, "A2"], v=0.7, orn=0.4), strum_l,
                                                      P("cello_bass", g=0.3, lo=38), P("strings", g=0.14, lo=50, hi=69), drum]),
-            dict(name="bridge", bars=8, prog="C", parts=[P("cello", play=["C"], oct=-1, v=0.72, pan=0.2), light,
-                                                        P("strings", g=0.2, lo=50, hi=69)]),
-            dict(name="B2", bars=16, prog="B", parts=[P("flute", play=["B1", "B2"], v=0.7, orn=0.3), pick,
-                                                     P("cello_bass", g=0.3, lo=38), drum]),
+            dict(name="bridge", bars=8, prog="C", parts=[P("cello", play=["C"], oct=-1, v=0.72, pan=0.2),
+                                                        P("drone", note=38, g=0.35), P("strings", g=0.18, lo=50, hi=69)]),
+            dict(name="B2", bars=16, prog="B", parts=[P("flute", play=["B1", "B2"], v=0.7, orn=0.3), strum, pizz, drum]),
             dict(name="A3", bars=8, prog="A2", dyn=(0.92, 1.0), parts=[
                 P("flute", play=["A2"], v=0.72, orn=0.3), P("strings_mel", play=["A2"], oct=-1, v=0.45, g=0.8),
-                pick, P("cello_bass", g=0.32, lo=38), drum]),
+                strum, P("cello_bass", g=0.32, lo=38), drum]),
             dict(name="outro", bars=8, prog="outro", dyn=(1.0, 0.6), parts=[
-                P("lute", play=["frag"], v=0.7, pan=0.1), light, P("strings", g=0.14, lo=50, hi=69)]),
+                P("lute", play=["frag"], v=0.7, pan=0.1), strum_l, P("strings", g=0.14, lo=50, hi=69)]),
         ],
     )
 
 
 def _candlelight_waltz():
-    waltz = [P("lute", pat="R.t.f.", v=0.48, base=36), P("harp", pat="..o.t.", v=0.35, base=36)]
+    # Opens with a harp glissando; the waltz bed is pizzicato strings (bass on 1, chords on 2 and 3).
+    waltz = [P("pizz", pat="R.....", v=0.6, base=36), P("strum", pat="..x.x.", v=0.42, lo=55, hi=70, **{"with": "pizz"})]
     return dict(
         file="10_candlelight_waltz_at_the_waystation", title="Candlelight Waltz at the Waystation", seed=1010,
         bpm=80, beat_units=2, meter=6, key=7, scale=[0, 2, 3, 5, 7, 8, 10], rev_time=3.0, rev_gain=0.5,
         progs={
-            "intro": "Gm Eb Cm D", "A": "Gm Cm F Bb Eb Cm Cm D Gm Cm F Bb Eb Cm D Gm",
+            "intro": "Gm D", "A": "Gm Cm F Bb Eb Cm Cm D Gm Cm F Bb Eb Cm D Gm",
             "B": "Bb F Gm Dm Eb Bb Cm D", "C": "Eb Bb Cm G Ab Eb Cm D", "outro": "Gm Cm F Bb Eb Cm D Gm",
         },
         themes={
@@ -1634,65 +1694,70 @@ def _candlelight_waltz():
             "frag": "D5:4 Bb4:2 | C5:2 Eb5:2 G5:2 | F5:4 C5:2 | D5:6 | r:6 | r:6 | r:6 | G4:6",
         },
         sections=[
-            dict(name="intro", bars=4, prog="intro", parts=waltz),
+            dict(name="intro", bars=2, prog="intro", parts=[P("gliss", lo=55, hi=86, dur=1.6, v=0.5)] + waltz),
             dict(name="A", bars=16, prog="A", parts=[P("flute", play=["A1", "A2"], v=0.7, orn=0.2)] + waltz),
             dict(name="B", bars=8, prog="B", parts=[P("cello", play=["B"], oct=-1, v=0.72, pan=0.2),
-                                                   P("strings", g=0.16, lo=50, hi=69)] + waltz),
+                                                   P("strings", g=0.16, lo=50, hi=69), P("harp", pat="..o.t.", v=0.32, base=36)]
+                 + waltz),
             dict(name="A2", bars=16, prog="A", parts=[P("cello", play=["A1"], oct=-1, v=0.72, pan=0.2),
                                                      P("flute", play=[8, "A2"], v=0.7, orn=0.35),
                                                      P("strings", g=0.16, lo=50, hi=69)] + waltz),
             dict(name="bridge", bars=8, prog="C", parts=[P("cello", play=["C"], v=0.72, pan=0.2),
                                                         P("strings", g=0.24, lo=50, hi=69),
-                                                        P("harp", pat="R.o.t.", v=0.4, base=36)]),
+                                                        P("gliss", lo=60, hi=84, dur=1.2, v=0.35, down=True)]),
             dict(name="B2", bars=8, prog="B", parts=[P("flute", play=["B"], v=0.7, orn=0.3),
-                                                    P("celesta", play=["B"], oct=1, delay=3, v=0.35, g=0.35, pan=0.4),
-                                                    P("cello_bass", g=0.28, lo=36)] + waltz),
+                                                    P("celesta", play=["B"], oct=1, delay=3, v=0.35, g=0.35, pan=0.4)]
+                 + waltz),
             dict(name="A3", bars=16, prog="A", dyn=(0.9, 1.0), parts=[
                 P("strings_mel", play=["A1"], v=0.5, g=0.85), P("flute", play=[8, "A2"], v=0.72, orn=0.3),
                 P("cello", play=[8, "A2"], oct=-1, v=0.55, g=0.8, pan=0.2), P("strings", g=0.18, lo=50, hi=69)] + waltz),
             dict(name="outro", bars=8, prog="outro", dyn=(1.0, 0.6), parts=[
-                P("flute", play=["frag"], v=0.6), P("strings", g=0.14, lo=50, hi=69)] + waltz),
+                P("flute", play=["frag"], v=0.6), P("strings", g=0.14, lo=50, hi=69),
+                P("harp", pat="R.o.t.", v=0.36, base=36)]),
         ],
     )
 
 
 def _lamplighter():
-    pick = P("lute", pat="Rotf5oto", v=0.5, base=40)
-    light = P("lute", pat="R.o.5.t.", v=0.42, base=40)
+    # Opens with an unaccompanied flute call; the lute sings over sustained strings and a pizzicato
+    # walking bass instead of picking its own arpeggio.
+    walk = P("pizz", pat="R.3.5.o.", v=0.55, base=36)
+    sparse = P("lute", pat="R...t.5.", v=0.4, base=40)
     return dict(
         file="11_the_lamplighters_ballad", title="The Lamplighter's Ballad", seed=1111, bpm=70, beat_units=2,
         meter=8, key=9, scale=[0, 2, 3, 5, 7, 9, 10], rev_time=3.0, rev_gain=0.45, choir_vowel="oo",
         master_eq=[(1500, 0), (3500, 1), (7000, 2), (10000, 0), (14000, -12)],
         progs={
-            "intro": "Am D Am G", "A1": "Am D Am G C G D Am", "A2": "Am D Am G Em D Em|D Am",
+            "call": "Am Am", "A1": "Am D Am G C G D Am", "A2": "Am D Am G Em D Em|D Am",
             "B": "C G D Am C G D E", "C": "F G Am Em F G Am E", "outro": "Am D Am Am",
         },
         themes={
-            "A1": "E5:3 D5:1 C5:2 A4:2 | F#4:2 A4:2 D5:4 | C5:2 B4:2 A4:2 E4:2 | G4:3 A4:1 B4:4 | C5:3 D5:1 E5:2 G5:2 | D5:4 B4:2 G4:2 | F#4:2 A4:2 D5:2 C5:2 | A4:6 r:2",
-            "A2": "E5:3 D5:1 C5:2 A4:2 | F#4:2 A4:2 D5:4 | C5:2 B4:2 A4:2 E4:2 | G4:3 A4:1 B4:4 | B4:3 C5:1 D5:2 E5:2 | F#5:4 E5:2 D5:2 | E5:2 B4:2 A4:2 F#4:2 | A4:8",
+            "call": "A5:6 G5:2 | E5:4 D5:2 B4:2",
+            "A1": "r:2 E5:1 F#5:3 E5:2 | D5:2 F#4:2 A4:4 | C5:3 B4:1 A4:2 E4:2 | G4:2 B4:2 D5:4 | E5:2 G5:2 F#5:1 E5:1 C5:2 | D5:4 B4:2 G4:2 | F#4:2 A4:2 D5:2 C5:2 | A4:6 r:2",
+            "A2": "r:2 E5:1 F#5:3 E5:2 | D5:2 F#4:2 A4:4 | C5:3 B4:1 A4:2 E4:2 | G4:2 B4:2 D5:4 | B4:3 C5:1 D5:2 E5:2 | F#5:4 E5:2 D5:2 | E5:2 B4:2 A4:2 F#4:2 | A4:8",
             "B": "G4:2 C5:2 E5:4 | D5:3 B4:1 G4:4 | A4:2 D5:2 F#5:4 | E5:6 r:2 | E5:2 G5:2 E5:2 C5:2 | D5:2 B4:2 G4:4 | A4:3 B4:1 C5:2 D5:2 | B4:4 G#4:4",
             "C": "A3:4 C4:4 | B3:4 D4:4 | C4:3 B3:1 A3:4 | G3:4 B3:4 | C4:4 F4:4 | D4:4 G4:2 F4:2 | E4:4 C4:4 | B3:6 r:2",
-            "frag": "E5:3 D5:1 C5:2 A4:2 | F#4:2 A4:2 D5:4 | r:8 | A4:8",
+            "frag": "r:2 E5:1 F#5:3 E5:2 | D5:2 F#4:2 A4:4 | r:8 | A4:8",
         },
         sections=[
-            dict(name="intro", bars=4, prog="intro", parts=[pick]),
-            dict(name="A", bars=8, prog="A1", parts=[P("lute", play=["A1"], v=0.75, pan=0.1), light]),
-            dict(name="A2", bars=8, prog="A2", parts=[P("lute", play=["A2"], v=0.75, pan=0.1), light,
-                                                     P("cello_bass", g=0.3, lo=36)]),
-            dict(name="B", bars=8, prog="B", parts=[P("lute", play=["B"], v=0.75, pan=0.1), light,
-                                                   P("cello_bass", g=0.3, lo=36), P("strings", g=0.14, lo=52, hi=69)]),
+            dict(name="call", bars=2, prog="call", parts=[P("flute", play=["call"], v=0.62, orn=0.5)]),
+            dict(name="A", bars=8, prog="A1", parts=[P("lute", play=["A1"], v=0.78, pan=0.1), walk,
+                                                    P("strings", g=0.16, lo=50, hi=67)]),
+            dict(name="A2", bars=8, prog="A2", parts=[P("lute", play=["A2"], v=0.78, pan=0.1), walk,
+                                                     P("strings", g=0.18, lo=50, hi=67)]),
+            dict(name="B", bars=8, prog="B", parts=[P("lute", play=["B"], v=0.78, pan=0.1), walk,
+                                                   P("strings", g=0.2, lo=52, hi=69)]),
             dict(name="bridge", bars=8, prog="C", parts=[P("cello", play=["C"], v=0.72, pan=0.2),
-                                                        P("choir", g=0.2, lo=48, hi=62), light]),
-            dict(name="A3", bars=8, prog="A1", parts=[P("flute", play=["A1"], v=0.68, orn=0.3), pick,
-                                                     P("cello_bass", g=0.28, lo=36)]),
+                                                        P("choir", g=0.2, lo=48, hi=62), sparse]),
+            dict(name="A3", bars=8, prog="A1", parts=[P("flute", play=["A1"], v=0.68, orn=0.3), sparse, walk]),
             dict(name="B2", bars=8, prog="B", parts=[P("flute", play=["B"], v=0.68, orn=0.3),
-                                                    P("lute", play=["B"], oct=-1, v=0.55, pan=0.1), light,
-                                                    P("strings", g=0.16, lo=52, hi=69)]),
+                                                    P("lute", play=["B"], oct=-1, v=0.6, pan=0.1),
+                                                    P("strings", g=0.16, lo=52, hi=69), walk]),
             dict(name="A4", bars=8, prog="A2", dyn=(0.92, 1.0), parts=[
-                P("lute", play=["A2"], v=0.75, pan=0.1), P("cello", play=["A2"], oct=-1, v=0.5, g=0.8, pan=0.25),
-                light, P("strings", g=0.18, lo=52, hi=69), P("choir", g=0.14, lo=48, hi=62)]),
+                P("lute", play=["A2"], v=0.78, pan=0.1), P("cello", play=["A2"], oct=-1, v=0.5, g=0.8, pan=0.25),
+                P("strings", g=0.18, lo=52, hi=69), P("choir", g=0.14, lo=48, hi=62), walk]),
             dict(name="outro", bars=4, prog="outro", dyn=(1.0, 0.6), parts=[
-                P("lute", play=["frag"], v=0.65), light, P("cello_bass", g=0.26, lo=36)]),
+                P("lute", play=["frag"], v=0.68), P("strings", g=0.14, lo=50, hi=67)]),
         ],
     )
 
@@ -1776,126 +1841,141 @@ def _wheel_fiddler():
 
 
 def _two_voices():
-    harp = P("harp", pat="R5otfto5", v=0.38, base=41)
+    # Opens with the lute alone, no accompaniment: it calls with a falling run, the flute answers.
+    # Later a harp ostinato and a pizzicato bass join; the last duet is bare again.
+    harp = P("harp", pat="Ro5oRo5o", v=0.34, base=41)
+    walk = P("pizz", pat="R.3.5.3.", v=0.55, base=36)
     return dict(
         file="14_lanterns_in_two_voices", title="Lanterns in Two Voices", seed=1414, bpm=72, beat_units=2, meter=8,
         key=5, scale=[0, 2, 4, 5, 7, 9, 11], rev_time=3.0, rev_gain=0.48, levels={"flute": 0.42, "lute": 2.8},
         progs={
-            "intro": "F C Bb C", "A1": "F C Dm Bb F C Bb C", "A2": "F C Dm Bb F C Bb|C F",
+            "A1": "F C Dm Bb F C Bb C", "A2": "F C Dm Bb F C Bb|C F",
             "B": "Dm Am Bb F Gm Dm Bb C", "C": "Bb C Am Dm Gm C F F", "outro": "F C Bb F",
         },
         themes={
-            "Af1": "C5:3 A4:1 F5:4 | E5:2 D5:2 C5:4 | r:16 | A4:2 C5:2 F5:3 G5:1 | A5:2 G5:2 E5:4 | r:16",
-            "Al1": "r:16 | D5:2 F5:2 A5:3 G5:1 | F5:2 D5:2 Bb4:4 | r:16 | D5:2 F5:2 Bb4:2 D5:2 | E5:2 D5:2 C5:4",
-            "Al2": "r:16 | D5:2 F5:2 A5:3 G5:1 | F5:2 D5:2 Bb4:4 | r:16 | D5:2 F5:2 C5:2 E5:2 | F5:6 r:2",
+            "Lc": "C5:1 Bb4:1 A4:1 G4:1 F4:4 | E4:2 G4:2 C5:4 | r:16 | C5:1 Bb4:1 A4:1 G4:1 A4:2 C5:2 | E5:2 D5:2 C5:4 | r:16",
+            "Fa1": "r:16 | F5:3 E5:1 D5:2 A4:2 | Bb4:2 D5:2 F5:4 | r:16 | D5:2 F5:2 Bb4:2 D5:2 | E5:2 G5:2 C5:4",
+            "Fa2": "r:16 | F5:3 E5:1 D5:2 A4:2 | Bb4:2 D5:2 F5:4 | r:16 | D5:2 F5:2 C5:2 E5:2 | F5:6 r:2",
             "B": "F5:4 E5:2 D5:2 | C5:4 E5:4 | D5:3 C5:1 Bb4:4 | A4:6 r:2 | Bb4:2 D5:2 G5:4 | F5:3 E5:1 D5:4 | Bb4:2 D5:2 F5:3 E5:1 | E5:6 r:2",
             "C": "F4:2 Bb4:2 D5:4 | E5:3 D5:1 C5:4 | C5:2 E5:2 A5:4 | F5:4 D5:4 | D5:2 Bb4:2 G4:4 | E4:2 G4:2 C5:2 E5:2 | F5:4 C5:4 | A4:6 r:2",
-            "frag": "C5:3 A4:1 F5:4 | E5:2 D5:2 C5:4 | r:8 | F5:8",
+            "frag": "C5:1 Bb4:1 A4:1 G4:1 F4:4 | E4:2 G4:2 C5:4 | r:8 | F4:8",
         },
         sections=[
-            dict(name="intro", bars=4, prog="intro", parts=[P("lute", pat="Rotf5oto", v=0.5, base=41)]),
-            dict(name="A", bars=8, prog="A1", parts=[P("flute", play=["Af1"], v=0.7, orn=0.2, pan=-0.2),
-                                                    P("lute", play=["Al1"], oct=-1, v=0.78, pan=0.25), harp]),
-            dict(name="A2", bars=8, prog="A2", parts=[P("flute", play=["Af1"], v=0.7, orn=0.35, pan=-0.2),
-                                                     P("lute", play=["Al2"], oct=-1, v=0.78, pan=0.25), harp,
-                                                     P("cello_bass", g=0.26, lo=36)]),
-            dict(name="B", bars=8, prog="B", parts=[P("flute", play=["B"], v=0.7, orn=0.3, pan=-0.2),
-                                                   P("lute", pat="Rotf5oto", v=0.48, base=41), P("cello_bass", g=0.3, lo=36)]),
-            dict(name="bridge", bars=8, prog="C", parts=[P("lute", play=["C"], v=0.78, pan=0.2), harp,
+            dict(name="A", bars=8, prog="A1", parts=[P("lute", play=["Lc"], v=0.8, pan=0.25),
+                                                    P("flute", play=["Fa1"], v=0.7, orn=0.2, pan=-0.2)]),
+            dict(name="A2", bars=8, prog="A2", parts=[P("lute", play=["Lc"], v=0.8, pan=0.25),
+                                                     P("flute", play=["Fa2"], v=0.7, orn=0.35, pan=-0.2), harp,
+                                                     P("cello_bass", g=0.24, lo=36)]),
+            dict(name="B", bars=8, prog="B", parts=[P("flute", play=["B"], v=0.7, orn=0.3, pan=-0.2), walk,
+                                                   P("lute", pat="R...o...", v=0.4, base=41)]),
+            dict(name="bridge", bars=8, prog="C", parts=[P("lute", play=["C"], v=0.8, pan=0.2), harp,
                                                         P("strings", g=0.16, lo=50, hi=69)]),
-            dict(name="A3", bars=8, prog="A2", parts=[P("flute", play=["Af1"], v=0.7, orn=0.35, pan=-0.2),
-                                                     P("lute", play=["Al2"], oct=-1, v=0.78, pan=0.25), harp,
-                                                     P("strings", g=0.16, lo=50, hi=69), P("cello_bass", g=0.28, lo=36)]),
+            dict(name="A3", bars=8, prog="A2", parts=[P("lute", play=["Lc"], v=0.8, pan=0.25),
+                                                     P("flute", play=["Fa2"], v=0.7, orn=0.35, pan=-0.2), harp,
+                                                     P("strings", g=0.16, lo=50, hi=69), walk]),
             dict(name="B2", bars=8, prog="B", dyn=(0.92, 1.0), parts=[
                 P("flute", play=["B"], v=0.7, orn=0.3, pan=-0.2), P("lute", play=["B"], oct=-1, v=0.65, pan=0.25),
-                harp, P("strings", g=0.18, lo=50, hi=69), P("cello_bass", g=0.3, lo=36)]),
-            dict(name="outro", bars=4, prog="outro", dyn=(1.0, 0.6), parts=[
-                P("flute", play=["frag"], v=0.6, pan=-0.2), P("lute", pat="Rotf5oto", v=0.45, base=41)]),
+                harp, P("strings", g=0.18, lo=50, hi=69), walk]),
+            dict(name="A4", bars=8, prog="A2", dyn=(0.9, 0.9), parts=[
+                P("lute", play=["Lc"], v=0.75, pan=0.25), P("flute", play=["Fa2"], v=0.65, orn=0.3, pan=-0.2)]),
+            dict(name="outro", bars=4, prog="outro", dyn=(1.0, 0.7), parts=[P("lute", play=["frag"], v=0.7, pan=0.1)]),
         ],
     )
 
 
 def _lament():
-    harp = P("harp", pat="R.5.o.t.", v=0.4, base=36)
+    # Opens with silence and a single bell, then a solo cello pickup (G-Ab-B) that becomes the motif.
+    # The cello sings over a low drone; the harp only appears in the B section and the bridge.
     return dict(
         file="15_lament_for_a_fallen_lantern", title="Lament for a Fallen Lantern", seed=1515, bpm=60, beat_units=2,
-        meter=8, key=0, scale=[0, 2, 3, 5, 7, 8, 10], rev_time=3.6, rev_gain=0.55, choir_vowel="oo",
+        meter=8, key=0, scale=[0, 2, 3, 5, 7, 8, 10], rev_time=3.8, rev_gain=0.58, choir_vowel="oo",
         progs={
-            "intro": "Cm Ab Fm G", "A1": "Cm Ab Fm G Cm Eb Fm G", "A2": "Cm Ab Fm G Cm Ab Fm|G Cm",
+            "intro": "Cm G", "A1": "Cm Ab Fm G Cm Eb Fm G", "A2": "Cm Ab Fm G Cm Ab Fm|G Cm",
             "B": "Eb Bb Cm Ab Fm Bb Eb G", "C": "Ab Bb Gm Cm Fm Bb Ab G", "outro": "Cm Ab G C",
         },
         themes={
-            "A1": "G3:4 C4:2 Eb4:2 | Eb4:6 C4:2 | F4:3 Eb4:1 C4:2 Ab3:2 | B3:6 r:2 | C4:2 Eb4:2 G4:4 | Bb4:3 Ab4:1 G4:4 | Ab4:3 G4:1 F4:2 C4:2 | D4:4 B3:4",
-            "A2": "G3:4 C4:2 Eb4:2 | Eb4:6 C4:2 | F4:3 Eb4:1 C4:2 Ab3:2 | B3:6 r:2 | C4:2 Eb4:2 G4:4 | C5:4 Ab4:4 | F4:2 Ab4:2 G4:2 B3:2 | C4:6 r:2",
+            "bell": "r:4 G5:4 | r:8",
+            "pick": "r:8 | r:5 G3:1 Ab3:1 B3:1",
+            "A1": "C4:6 Eb4:2 | Eb4:3 C4:1 Ab3:4 | F4:3 Ab4:1 G4:2 F4:2 | D4:4 r:1 G3:1 Ab3:1 B3:1 | C4:2 Eb4:2 G4:4 | Bb4:3 Ab4:1 G4:4 | Ab4:3 G4:1 F4:2 C4:2 | D4:4 r:1 G3:1 Ab3:1 B3:1",
+            "A2": "C4:6 Eb4:2 | Eb4:3 C4:1 Ab3:4 | F4:3 Ab4:1 G4:2 F4:2 | D4:4 r:1 G3:1 Ab3:1 B3:1 | C4:2 Eb4:2 G4:4 | C5:4 Ab4:4 | F4:2 Ab4:2 G4:2 B3:2 | C4:6 r:2",
             "B": "G4:4 Bb4:4 | F4:4 D4:4 | Eb4:3 F4:1 G4:4 | C5:6 r:2 | Ab4:4 F4:2 C4:2 | D4:4 F4:2 Bb4:2 | G4:4 Eb4:4 | D4:4 B3:4",
             "C": "C5:4 Eb5:4 | D5:4 Bb4:4 | Bb4:4 G4:4 | C5:6 r:2 | Ab4:2 C5:2 F5:4 | F5:3 Eb5:1 D5:4 | C5:4 Eb4:4 | D5:4 B4:4",
-            "frag": "G3:4 C4:2 Eb4:2 | Eb4:6 C4:2 | r:8 | C4:8",
+            "frag": "C4:6 Eb4:2 | Eb4:3 C4:1 Ab3:4 | r:8 | C4:8",
+            "endbell": "r:8 | r:8 | r:8 | r:4 G5:4",
         },
         sections=[
-            dict(name="intro", bars=4, prog="intro", parts=[harp]),
-            dict(name="A", bars=8, prog="A1", parts=[P("cello", play=["A1"], v=0.72, pan=0.15), harp,
-                                                    P("strings", g=0.12, lo=50, hi=67)]),
-            dict(name="A2", bars=8, prog="A2", parts=[P("cello", play=["A2"], v=0.72, pan=0.15), harp,
-                                                     P("strings", g=0.2, lo=50, hi=67)]),
+            dict(name="intro", bars=2, prog="intro", parts=[P("celesta", play=["bell"], v=0.55, pan=0.2),
+                                                           P("cello", play=["pick"], v=0.7, pan=0.15)]),
+            dict(name="A", bars=8, prog="A1", parts=[P("cello", play=["A1"], v=0.74, pan=0.15),
+                                                    P("drone", note=36, g=0.32)]),
+            dict(name="A2", bars=8, prog="A2", parts=[P("cello", play=["A2"], v=0.72, pan=0.15),
+                                                     P("drone", note=36, g=0.3), P("strings", g=0.2, lo=50, hi=67)]),
             dict(name="B", bars=8, prog="B", parts=[P("ocarina", play=["B"], v=0.62),
-                                                   P("cello_bass", g=0.3, lo=36), harp, P("strings", g=0.16, lo=50, hi=67)]),
+                                                   P("cello_bass", g=0.3, lo=36), P("harp", pat="R...5...", v=0.38, base=36),
+                                                   P("strings", g=0.16, lo=50, hi=67)]),
             dict(name="bridge", bars=8, prog="C", dyn=(0.88, 1.0), parts=[
                 P("strings_mel", play=["C"], v=0.5, g=0.9), P("cello", play=["C"], oct=-1, v=0.6, g=0.8, pan=0.2),
-                P("choir", g=0.2, lo=48, hi=62), harp]),
+                P("choir", g=0.2, lo=48, hi=62), P("harp", pat="R.5.o.t.", v=0.36, base=36)]),
             dict(name="A3", bars=8, prog="A2", parts=[P("cello", play=["A2"], v=0.7, pan=0.15),
                                                      P("strings", g=0.22, lo=50, hi=67), P("choir", g=0.16, lo=48, hi=62),
-                                                     harp]),
+                                                     P("drone", note=36, g=0.28)]),
             dict(name="outro", bars=4, prog="outro", dyn=(1.0, 0.65), parts=[
-                P("cello", play=["frag"], v=0.62, pan=0.15), harp, P("strings", g=0.16, lo=50, hi=67)]),
+                P("cello", play=["frag"], v=0.62, pan=0.15), P("strings", g=0.16, lo=50, hi=67),
+                P("celesta", play=["endbell"], v=0.45, pan=0.2)]),
         ],
     )
 
 
 def _hearthfire():
-    pick = P("lute", pat="Rotf5oto", v=0.48, base=39)
-    harp = P("harp", pat="....o.t.", v=0.32, base=39)
-    drum = P("perc", pat={"dum": "D.......d.......", "shk": "..s...s...s...s."}, g=0.2)
+    # Opens with warm string chords swelling over a pizzicato walking bass, then the flute comes in on
+    # a long-short G-F-G-Bb figure over off-beat harp; the lute "chuck" (a tavern oom-chuck) only joins
+    # in the B sections.
+    walk = P("pizz", pat="R.3.5.3.", v=0.58, base=34)
+    chuck = P("strum", pat="..x...x.", v=0.42, lo=53, hi=67)
+    drum = P("perc", pat={"shk": "..s...s...s...s."}, g=0.22)
     return dict(
         file="16_hearthfire_at_the_last_inn", title="Hearthfire at the Last Inn", seed=1616, bpm=76, beat_units=2,
         meter=8, key=3, scale=[0, 2, 4, 5, 7, 9, 11], rev_time=2.8, rev_gain=0.45,
         master_eq=[(1500, 0), (3500, 2), (7000, 3), (10000, 0), (14000, -12)],
         progs={
-            "intro": "Eb Bb Ab Bb", "A": "Eb Bb Cm Ab Eb Bb Ab Bb Eb Bb Cm Ab Eb Bb Ab|Bb Eb",
+            "intro": "Eb Bb", "A": "Eb Bb Cm Ab Eb Bb Ab Bb Eb Bb Cm Ab Eb Bb Ab|Bb Eb",
             "A2": "Eb Bb Cm Ab Eb Bb Ab|Bb Eb", "B": "Ab Eb Fm Bb Ab Eb Fm Bb", "C": "Cm Gm Ab Eb Cm Gm F Bb",
             "outro": "Eb Bb Cm Ab Eb Ab Eb Eb",
         },
         themes={
-            "A1": "Bb4:2 G4:2 Eb5:3 D5:1 | D5:2 C5:2 Bb4:4 | C5:2 Eb5:2 G5:3 F5:1 | Eb5:6 r:2 | G5:3 F5:1 Eb5:2 Bb4:2 | D5:2 F5:2 Bb4:4 | C5:3 Bb4:1 Ab4:2 C5:2 | Bb4:6 r:2",
-            "A2": "Bb4:2 G4:2 Eb5:3 D5:1 | D5:2 C5:2 Bb4:4 | C5:2 Eb5:2 G5:3 F5:1 | Eb5:6 r:2 | G5:3 F5:1 Eb5:2 Bb4:2 | D5:2 F5:2 Bb4:4 | C5:2 Ab4:2 D5:2 F5:2 | Eb5:6 r:2",
+            "A1": "G5:3 F5:1 G5:2 Bb5:2 | F5:3 D5:1 Bb4:4 | C5:2 Eb5:2 G5:3 F5:1 | Eb5:6 r:2 | G5:3 F5:1 Eb5:2 Bb4:2 | D5:2 F5:2 Bb4:4 | C5:3 Bb4:1 Ab4:2 C5:2 | Bb4:6 r:2",
+            "A2": "G5:3 F5:1 G5:2 Bb5:2 | F5:3 D5:1 Bb4:4 | C5:2 Eb5:2 G5:3 F5:1 | Eb5:6 r:2 | G5:3 F5:1 Eb5:2 Bb4:2 | D5:2 F5:2 Bb4:4 | C5:2 Ab4:2 D5:2 F5:2 | Eb5:6 r:2",
             "B": "Ab4:2 C5:2 Eb5:4 | G5:4 Eb5:4 | F5:3 Eb5:1 C5:4 | D5:6 r:2 | C5:2 Eb5:2 Ab5:4 | G5:3 F5:1 Eb5:4 | Ab4:2 C5:2 F5:2 Eb5:2 | D5:6 r:2",
             "C": "Eb5:4 C5:4 | D5:4 Bb4:4 | C5:3 Bb4:1 Ab4:4 | G4:6 r:2 | G4:2 C5:2 Eb5:4 | D5:2 G5:2 F5:4 | A4:4 C5:4 | Bb4:6 r:2",
-            "frag": "Bb4:2 G4:2 Eb5:3 D5:1 | D5:2 C5:2 Bb4:4 | C5:2 Eb5:2 G5:3 F5:1 | Eb5:6 r:2 | r:8 | r:8 | r:8 | Eb5:8",
+            "frag": "G5:3 F5:1 G5:2 Bb5:2 | F5:3 D5:1 Bb4:4 | C5:2 Eb5:2 G5:3 F5:1 | Eb5:6 r:2 | r:8 | r:8 | r:8 | Eb5:8",
         },
         sections=[
-            dict(name="intro", bars=4, prog="intro", parts=[pick, harp]),
+            dict(name="intro", bars=2, prog="intro", dyn=(0.4, 1.0), parts=[P("strings", g=0.3, lo=51, hi=70), walk]),
             dict(name="A", bars=16, prog="A", parts=[P("flute", play=["A1"], v=0.7, orn=0.25),
-                                                    P("lute", play=[8, "A2"], v=0.75, pan=0.1),
-                                                    pick, harp, drum]),
-            dict(name="B", bars=8, prog="B", parts=[P("cello", play=["B"], oct=-1, v=0.72, pan=0.2), pick,
-                                                   P("strings", g=0.16, lo=51, hi=70), drum]),
+                                                    P("lute", play=[8, "A2"], oct=-1, v=0.78, pan=0.1), walk,
+                                                    P("harp", pat="..o...t.", v=0.34, base=39),
+                                                    P("strings", g=0.14, lo=51, hi=70), drum]),
+            dict(name="B", bars=8, prog="B", parts=[P("cello", play=["B"], oct=-1, v=0.72, pan=0.2), walk, chuck,
+                                                   P("strings", g=0.16, lo=51, hi=70)]),
             dict(name="A2", bars=8, prog="A2", parts=[P("flute", play=["A2"], v=0.7, orn=0.35),
                                                      P("strings_mel", play=["A2"], oct=-1, v=0.42, g=0.8),
-                                                     pick, harp, P("cello_bass", g=0.28, lo=36), drum]),
-            dict(name="bridge", bars=8, prog="C", parts=[P("lute", play=["C"], v=0.75, pan=0.1),
-                                                        P("lute", pat="R.o.5.t.", v=0.4, base=39),
-                                                        P("strings", g=0.2, lo=51, hi=70), P("choir", g=0.14, lo=50, hi=65)]),
+                                                     walk, P("harp", pat="..o...t.", v=0.34, base=39), drum]),
+            dict(name="bridge", bars=8, prog="C", parts=[P("lute", play=["C"], v=0.78, pan=0.1),
+                                                        P("strings", g=0.22, lo=51, hi=70), P("choir", g=0.14, lo=50, hi=65),
+                                                        P("cello_bass", g=0.26, lo=36)]),
             dict(name="B2", bars=8, prog="B", dyn=(0.92, 1.0), parts=[
                 P("flute", play=["B"], v=0.7, orn=0.3), P("cello", play=["B"], oct=-1, v=0.55, g=0.8, pan=0.2),
-                pick, harp, P("strings", g=0.18, lo=51, hi=70), drum]),
+                walk, chuck, P("strings", g=0.18, lo=51, hi=70), drum]),
             dict(name="outro", bars=8, prog="outro", dyn=(1.0, 0.6), parts=[
-                P("lute", play=["frag"], v=0.7, pan=0.1), pick, P("cello_bass", g=0.26, lo=36),
-                P("strings", g=0.14, lo=51, hi=70)]),
+                P("lute", play=["frag"], oct=-1, v=0.75, pan=0.1), walk, P("strings", g=0.14, lo=51, hi=70)]),
         ],
     )
 
 
 def _round():
-    harp = P("harp", pat="R5otfto5", v=0.36, base=40)
+    # Opens mid-canon with no intro: flute and lute start together on different phrases of the round,
+    # as if it had been going on for a while; cello and a low choir join. The harp waits for round two.
+    harp = P("harp", pat="R5otfto5", v=0.34, base=40)
     return dict(
         file="17_round_of_the_seven_lanterns", title="Round of the Seven Lanterns", seed=1717, bpm=66, beat_units=2,
         meter=8, key=4, scale=[0, 2, 3, 5, 7, 8, 10], rev_time=3.6, rev_gain=0.55, choir_vowel="oo",
@@ -1910,13 +1990,11 @@ def _round():
             "end": "B4:8 | C5:8 | B4:4 D5:4 | B4:8",
         },
         sections=[
-            dict(name="intro", bars=4, prog="loop", parts=[harp]),
             dict(name="round", bars=24, prog="loop", parts=[
-                P("flute", play=["P1", "P2", "P3", "P1", "P2", "P3"], v=0.66, pan=-0.3),
-                P("lute", play=[4, "P1", "P2", "P3", "P1", "P2"], v=0.72, pan=0.3),
+                P("flute", play=["P2", "P3", "P1", "P2", "P3", "P1"], v=0.66, pan=-0.3),
+                P("lute", play=["P3", "P1", "P2", "P3", "P1", "P2"], v=0.72, pan=0.3),
                 P("cello", play=[8, "P1", "P2", "P3", "P1"], oct=-1, v=0.6, pan=0.1),
-                P("choir_mel", play=[12, "P1", "P2", "P3"], oct=-1, v=0.55, g=0.8),
-                harp]),
+                P("choir_mel", play=[12, "P1", "P2", "P3"], oct=-1, v=0.55, g=0.8)]),
             dict(name="bridge", bars=8, prog="C", parts=[P("cello", play=["C"], v=0.7, pan=0.15),
                                                         P("strings", g=0.22, lo=50, hi=67), P("choir", g=0.18, lo=48, hi=62),
                                                         P("harp", pat="R...5...", v=0.36, base=40)]),
@@ -1931,8 +2009,16 @@ def _round():
     )
 
 
+def decoded_peak(path):
+    """Sample peak of an encoded file after decoding (Vorbis can overshoot the PCM it was given)."""
+    r = subprocess.run([FFMPEG, "-v", "error", "-i", path, "-f", "f32le", "-"], capture_output=True)
+    return float(np.abs(np.frombuffer(r.stdout, dtype=np.float32)).max())
+
+
 TAVERN = [_mistfall_jig(), _candlelight_waltz(), _lamplighter(), _old_shrine(), _wheel_fiddler(), _two_voices(),
           _lament(), _hearthfire(), _round()]
+for _spec in TAVERN:
+    _spec.setdefault("ceiling", 0.85)  # plucked lute and harp attacks: leave headroom for the Vorbis encode
 ALL_SONGS = SONGS + FANTASY + TAVERN  # 1-4: the original set, 5-8: calm fantasy, 9-17: tavern set
 
 
@@ -1962,7 +2048,7 @@ def main():
             song = FantasySong(spec)
             song.render()
             wav = os.path.join(OUT, spec["file"] + ".wav")
-            lufs, peak = master_calm(song.out, wav)
+            lufs, peak = master_calm(song.out, wav, spec.get("ceiling", 0.9))
         else:
             for sec in spec["sections"]:  # "a b c" strings are motif plans too
                 for key in ("bell", "lead"):
@@ -1975,6 +2061,10 @@ def main():
         ogg = os.path.join(OUT, spec["file"] + ".ogg")
         subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", wav, "-c:a", "libvorbis", "-q:a", "4",
                         "-metadata", "title=" + spec["title"], "-metadata", "artist=Hushward", ogg], check=True)
+        if n > len(SONGS) + len(FANTASY) and decoded_peak(ogg) > 0.97:  # tavern set: keep decoded peaks < 0.98
+            subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", wav, "-af", "volume=0.94", "-c:a", "libvorbis",
+                            "-q:a", "4", "-metadata", "title=" + spec["title"], "-metadata", "artist=Hushward", ogg],
+                           check=True)
         os.remove(wav)
         print("%-28s %5.1f s  %.1f LUFS  peak %.2f  %.1f MB" % (
             spec["title"], song.out.shape[1] / SR, lufs or 0, peak, os.path.getsize(ogg) / 1e6))
