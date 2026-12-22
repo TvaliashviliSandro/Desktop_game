@@ -191,13 +191,13 @@ export class Game {
     if (dtMs > 250) return; // tab was hidden / paused
     this.frameEma += (dtMs - this.frameEma) * 0.05;
     this.scaleT += dtMs;
-    if (this.scaleT < 1500) return;
+    if (this.scaleT < 3000) return; // slow steps: frequent resolution changes look like jitter
     this.scaleT = 0;
     const target = 1000 / this.quality.targetFps;
     const r = this.renderer;
     if (this.frameEma > target * 1.3 && r.dynScale > this.quality.minRenderScale) {
       r.setDynamicScale(Math.max(this.quality.minRenderScale, r.dynScale * 0.9));
-    } else if (this.frameEma < target * 1.08 && r.dynScale < 1) {
+    } else if (this.frameEma < target * 0.8 && r.dynScale < 1) {
       r.setDynamicScale(Math.min(1, r.dynScale * 1.05));
     }
   }

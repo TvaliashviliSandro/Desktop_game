@@ -45,6 +45,8 @@ export class CameraRig {
   readonly pivot = new THREE.Vector3();
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
+  /** smoothed spring-arm length: pulls in at once (never inside rock), lets out gently (no jitter on slopes) */
+  private armS = -1;
 
   constructor(readonly camera: THREE.PerspectiveCamera, readonly world: World) {}
 
@@ -133,7 +135,13 @@ export class CameraRig {
     const kPos = 1 - Math.exp(-dt * (this.following ? 3.5 : 9.0));
     const kRot = 1 - Math.exp(-dt * 12.0);
     const kZoom = 1 - Math.exp(-dt * 8.0);
+    // height eases more slowly than x/z, so dragging over bumpy ground doesn't make the view bob;
+    // it still rises quickly if the smoothed focus would end up inside the slope
+    const yS = this.focusS.y;
     this.focusS.lerp(this.focus, kPos);
+    const kY = 1 - Math.exp(-dt * (this.following ? 3.0 : 4.0));
+    this.focusS.y = yS + (this.focus.y - yS) * kY;
+    if (this.focusS.y < this.focus.y - 1.2) this.focusS.y = this.focus.y - 1.2; // pivot (+1.5) stays out of rock
     this.yawS = lerpAngle(this.yawS, this.yaw, kRot);
     this.pitchS += (this.pitch - this.pitchS) * kRot;
     this.distS += (this.distance - this.distS) * kZoom;
@@ -146,7 +154,10 @@ export class CameraRig {
     const want = this.tmp2.copy(this.pivot).addScaledVector(dir, this.distS);
     // spring arm (probe radius 0.6, margin 0.5): stop short of rock
     const len = this.world.sweep(this.pivot, want, 0.6);
-    const arm = len < this.distS ? Math.max(0.3, len - 0.5) : this.distS;
+    const armWant = len < this.distS ? Math.max(0.3, len - 0.5) : this.distS;
+    if (this.armS < 0 || armWant < this.armS) this.armS = armWant;
+    else this.armS += (armWant - this.armS) * (1 - Math.exp(-dt * 3.0));
+    const arm = this.armS;
     this.camera.position.copy(this.pivot).addScaledVector(dir, arm);
     this.camera.lookAt(this.pivot);
     this.camera.updateMatrixWorld();
