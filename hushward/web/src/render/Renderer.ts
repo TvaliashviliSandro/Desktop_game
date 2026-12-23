@@ -122,6 +122,8 @@ export class Renderer {
 
   /** Compile every shader up front (avoids first-use hitches, e.g. when a beacon lights up). */
   async precompile(): Promise<void> {
-    await this.renderer.compileAsync(this.scene, this.camera);
+    // without KHR_parallel_shader_compile three's compileAsync compiles synchronously anyway (and warns)
+    if (this.renderer.extensions.has('KHR_parallel_shader_compile')) await this.renderer.compileAsync(this.scene, this.camera);
+    else this.renderer.compile(this.scene, this.camera);
   }
 }
