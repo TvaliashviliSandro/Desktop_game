@@ -432,3 +432,21 @@ Untested on real Windows (Wine crashes in this container). Terrain3D Windows dll
 Source lives in the user's repo TvaliashviliSandro/desktop_game, branch `hushward`, folder `hushward/`.
 Every check-in ends with a commit and `git -C /home/user/desktop_game -c push.negotiate=true push`.
 Never push to `master`. Plugin binaries (addons/*/bin) are not committed; rebuild per tools/*_notes.md.
+
+### 2026-12-23 ~01:30 UTC: overnight QA pass done
+- Full player-style QA (`web/scripts/qa.mjs`, real touch and mouse): 146/147 checks pass. Before → after per section is in the QA commit messages and `web/shots/qa_results.json`.
+- Walk view: draws the detail triangles draped on the real ground (100% within 0.6 m of the terrain), and only the ground pilgrims can reach. First cairn reachable on seeds 20261220, 7 and 1234.
+- Fixed:
+  - Continue now restores the run (the checkpoint was written too early).
+  - Settings tab tappable on phones.
+  - Camera never flies through rock on recentre or jump.
+  - Flings keep their speed; taps are timed from the events.
+  - Pinch at a low tilt stays put.
+  - Edge markers and the beacon tag no longer cover buttons.
+  - Title fits on short screens; no text under 11 px.
+  - The shader warning on start is gone.
+- New: KayKit CC0 rigged wizards with 13 animation clips and a prop per role.
+- Known:
+  - Camera can snap in about 2 m when dragged fast along sheer cliffs.
+  - One 71 ms frame around a beacon (with the walk view on).
+  - Safe areas and sound still need a real phone.
