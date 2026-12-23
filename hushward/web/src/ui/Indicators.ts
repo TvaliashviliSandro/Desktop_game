@@ -87,6 +87,12 @@ export class Indicators {
     return { x, y, on };
   }
 
+  /** a marker (60 px hit circle) here would sit on a button */
+  private blocked(x: number, y: number): boolean {
+    for (const r of this.avoid) if (r.width && x > r.left - 34 && x < r.right + 34 && y > r.top - 34 && y < r.bottom + 34) return true;
+    return false;
+  }
+
   private edgePoint(x: number, y: number): [number, number, number, number] {
     const s = this.safe;
     const cx = (s.x0 + s.x1) / 2, cy = (s.y0 + s.y1) / 2;
@@ -100,27 +106,29 @@ export class Indicators {
   }
 
   private placeEdge(m: Marker, x: number, y: number, label: string): void {
-    let [px, py, dx, dy] = this.edgePoint(x, y);
-    // never under a button (the phone's thumb cluster lives on the right edge): slide up or left of it
-    const M = 34;
-    for (let pass = 0; pass < 3; pass++) {
-      let moved = false;
-      for (const r of this.avoid) {
-        if (!r.width || px < r.left - M || px > r.right + M || py < r.top - M || py > r.bottom + M) continue;
-        // the nearest way out that stays inside the marker area (up, down, left or right of the button)
-        const s = this.safe;
-        const opts: [number, number][] = [[px, r.top - M], [px, r.bottom + M], [r.left - M, py], [r.right + M, py]];
-        let best: [number, number] | null = null, bd = Infinity;
-        for (const o of opts) {
-          if (o[0] < s.x0 - 1 || o[0] > s.x1 + 1 || o[1] < s.y0 - 1 || o[1] > s.y1 + 1) continue;
-          const d = Math.hypot(o[0] - px, o[1] - py);
-          if (d < bd) { bd = d; best = o; }
-        }
-        if (!best) continue;
-        [px, py] = best;
-        moved = true;
+    let [px, py] = this.edgePoint(x, y);
+    const [, , dx, dy] = this.edgePoint(x, y);
+    // never under a button (the phone's thumb cluster lives on the right edge): slide along the edge of the
+    // marker area to the nearest clear spot
+    if (this.blocked(px, py)) {
+      const sf = this.safe, W = sf.x1 - sf.x0, H = sf.y1 - sf.y0, per = 2 * (W + H);
+      const at = (t: number): [number, number] => {
+        t = ((t % per) + per) % per;
+        if (t < W) return [sf.x0 + t, sf.y0];
+        if (t < W + H) return [sf.x1, sf.y0 + t - W];
+        if (t < 2 * W + H) return [sf.x1 - (t - W - H), sf.y1];
+        return [sf.x0, sf.y1 - (t - 2 * W - H)];
+      };
+      let t0 = 0;
+      if (Math.abs(py - sf.y0) < 1) t0 = px - sf.x0;
+      else if (Math.abs(px - sf.x1) < 1) t0 = W + py - sf.y0;
+      else if (Math.abs(py - sf.y1) < 1) t0 = W + H + sf.x1 - px;
+      else t0 = 2 * W + H + sf.y1 - py;
+      for (let k = 1; k * 8 < per / 2; k++) {
+        const a1 = at(t0 + k * 8), a2 = at(t0 - k * 8);
+        if (!this.blocked(a1[0], a1[1])) { [px, py] = a1; break; }
+        if (!this.blocked(a2[0], a2[1])) { [px, py] = a2; break; }
       }
-      if (!moved) break;
     }
     m.e.style.display = '';
     m.e.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`;
