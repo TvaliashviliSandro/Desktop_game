@@ -182,11 +182,25 @@ export class UI {
     if (this.save.continueRun()) this.title.hide();
   }
 
-  restart(): void {
+  private restarting = false;
+
+  async restart(): Promise<void> {
+    if (this.restarting) return;
+    this.restarting = true;
     this.setPaused(false);
     const st = ext(this.game).state;
-    // a clean mountain: no stale edits unless a checkpoint still wants them
-    if (!SaveGame.exists()) void this.game.world.persistence.clear();
+    // Restart = a clean mountain: drop the checkpoint and every dug hole / bridge. Saving stops first, so
+    // neither the 3 s autosave nor the flush when the page unloads can write the edits back, and the
+    // reload waits for the wipe (it used to keep the edits whenever a checkpoint existed).
+    const pers = this.game.world.persistence;
+    pers.stop();
+    SaveGame.erase();
+    try {
+      await pers.clear();
+    } catch {
+      /* reload anyway */
+    }
+    SaveGame.erase();
     if (st && !(st as { isStub?: boolean }).isStub) {
       st.restart();
       this.over.hide();
@@ -289,7 +303,7 @@ export class UI {
         }
         break;
       case 'KeyR':
-        if (st.gameOver) this.restart();
+        if (st.gameOver) void this.restart();
         break;
     }
   }

@@ -18,6 +18,8 @@ export class EditPersistence {
   private db: Promise<IDBDatabase> | null = null;
   private timer = 0;
   saving = false;
+  /** set by stop(): a restart is wiping this save, so nothing may be written back */
+  private stopped = false;
 
   constructor(private store: VoxelStore, public saveId: string) {}
 
@@ -52,7 +54,7 @@ export class EditPersistence {
 
   /** Write the edited chunks changed since the last save (a few KB each; async, off the frame). */
   async flush(): Promise<void> {
-    if (this.saving || this.store.unsaved.size === 0 || typeof indexedDB === 'undefined') return;
+    if (this.stopped || this.saving || this.store.unsaved.size === 0 || typeof indexedDB === 'undefined') return;
     this.saving = true;
     try {
       const db = await this.getDb();
@@ -80,6 +82,13 @@ export class EditPersistence {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') void this.flush();
     });
+  }
+
+  /** Stop saving for good (restart): no timer, no flush on hide, in-memory edits dropped from the queue. */
+  stop(): void {
+    this.stopped = true;
+    clearInterval(this.timer);
+    this.store.unsaved.clear();
   }
 
   /** Erase this save's edits (new run / game over). */
