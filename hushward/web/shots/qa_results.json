@@ -1,0 +1,737 @@
+{
+ "boot: phone: loading screen then title": {
+  "pass": true,
+  "info": "{\"loadS\":1.975}",
+  "at": "2026-12-23T00:51:04.275Z"
+ },
+ "boot: phone: Begin starts the journey": {
+  "pass": true,
+  "info": "{\"started\":true,\"title\":false}",
+  "at": "2026-12-23T00:51:05.204Z"
+ },
+ "boot: phone: lesson 1 shows after Begin": {
+  "pass": true,
+  "info": "{\"shown\":true,\"n\":\"LESSON  1 / 6\",\"title\":\"Look around\"}",
+  "at": "2026-12-23T00:51:23.015Z"
+ },
+ "boot: phone: tutorial twist → lesson 2": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:51:23.016Z"
+ },
+ "boot: phone: tutorial walkable ground → lesson 3": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:51:23.016Z"
+ },
+ "boot: phone: tutorial Stop → lesson 4": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:51:23.016Z"
+ },
+ "boot: phone: tutorial Bridge ✓ → lesson 5": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:51:23.016Z"
+ },
+ "boot: phone: tutorial Go → lesson 6": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:51:23.017Z"
+ },
+ "boot: phone: tutorial Lantern → lesson complete": {
+  "pass": true,
+  "info": "{\"shown\":false,\"done\":\"1\",\"lanterns\":1,\"tap\":[560,190],\"echo\":190.7755304055559}",
+  "at": "2026-12-23T00:51:23.017Z"
+ },
+ "boot: phone: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T00:51:23.017Z"
+ },
+ "boot: desktop: loading screen then title": {
+  "pass": true,
+  "info": "{\"loadS\":2.516}",
+  "at": "2026-12-23T00:51:28.241Z"
+ },
+ "boot: desktop: Begin starts the journey": {
+  "pass": true,
+  "info": "{\"started\":true,\"title\":false}",
+  "at": "2026-12-23T00:51:29.245Z"
+ },
+ "boot: desktop: lesson 1 shows after Begin": {
+  "pass": true,
+  "info": "{\"shown\":true,\"n\":\"LESSON  1 / 6\",\"title\":\"Look around\"}",
+  "at": "2026-12-23T00:52:01.766Z"
+ },
+ "boot: desktop: tutorial right-drag → lesson 2": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:52:01.767Z"
+ },
+ "boot: desktop: tutorial V → lesson 3": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:52:01.767Z"
+ },
+ "boot: desktop: tutorial Space → lesson 4": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:52:01.768Z"
+ },
+ "boot: desktop: tutorial bridge drag → lesson 5": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:52:01.768Z"
+ },
+ "boot: desktop: tutorial Space → lesson 6": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:52:01.768Z"
+ },
+ "boot: desktop: tutorial click lantern → lesson complete": {
+  "pass": true,
+  "info": "{\"shown\":false,\"done\":\"1\",\"lanterns\":1,\"tap\":[534.1639780655133,175.91217964740895],\"echo\":188.36025702778196}",
+  "at": "2026-12-23T00:52:01.769Z"
+ },
+ "boot: desktop: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T00:52:01.769Z"
+ },
+ "boot: phone: skip the lesson": {
+  "pass": true,
+  "info": "{\"shown\":false,\"done\":\"1\"}",
+  "at": "2026-12-23T00:52:09.078Z"
+ },
+ "boot: desktop: skip the lesson": {
+  "pass": true,
+  "info": "{\"shown\":false,\"done\":\"1\"}",
+  "at": "2026-12-23T00:52:19.353Z"
+ },
+ "camera: one-finger pan moves the view, stops following": {
+  "pass": true,
+  "info": "{\"metres\":27.5}",
+  "at": "2026-12-23T00:52:30.995Z"
+ },
+ "camera: fling glides on, then stops": {
+  "pass": true,
+  "info": "{\"glideM\":3.22}",
+  "at": "2026-12-23T00:52:35.545Z"
+ },
+ "camera: pinch out zooms in": {
+  "pass": true,
+  "info": "{\"from\":40,\"to\":13.5}",
+  "at": "2026-12-23T00:52:40.876Z"
+ },
+ "camera: pinch in zooms out": {
+  "pass": true,
+  "info": "{\"from\":13.5,\"to\":36.8}",
+  "at": "2026-12-23T00:52:45.535Z"
+ },
+ "camera: twist turns the view (little zoom)": {
+  "pass": true,
+  "info": "{\"dyaw\":0.65,\"dzoom\":0.99}",
+  "at": "2026-12-23T00:52:51.697Z"
+ },
+ "camera: two-finger drag tilts": {
+  "pass": true,
+  "info": "{\"from\":-0.55,\"to\":-0.08}",
+  "at": "2026-12-23T00:52:58.651Z"
+ },
+ "camera: gestures: no jumps or oscillation, camera never in rock": {
+  "pass": true,
+  "info": "{\"frames\":407,\"maxMove60\":0.553,\"maxSpike60\":0.34,\"minSdf\":12.66,\"reversals\":0}",
+  "at": "2026-12-23T00:52:58.757Z"
+ },
+ "camera: double-tap follows the group again": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:52:59.482Z"
+ },
+ "camera: recentre button shows when away and follows the group": {
+  "pass": true,
+  "info": "{\"button\":true}",
+  "at": "2026-12-23T00:53:05.685Z"
+ },
+ "camera: idle 8 s → camera eases back to the group": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T00:53:20.779Z"
+ },
+ "camera: dragging over ridges/cliff edges stays smooth, never in rock": {
+  "pass": true,
+  "info": "{\"frames\":558,\"maxMove60\":0.284,\"maxSpike60\":0.134,\"minSdf\":1.63,\"reversals\":0}",
+  "at": "2026-12-23T00:54:08.124Z"
+ },
+ "camera: dragging over the steepest edge nearby: smooth, never in rock": {
+  "pass": false,
+  "info": "{\"steep\":{\"rise\":6.69,\"x\":65.14798328723015,\"z\":-28.05426965329438,\"a\":5.235987755982989},\"frames\":429,\"maxMove60\":2.194,\"maxSpike60\":2.051,\"minSdf\":0.46,\"reversals\":13,\"worst\":[[0.05,63.17,54.91,-24.62,1.26,-0.52,-0.4,16,67.52,39.98,-32.16,16,1,1],[0.07,65.59,47.58,-28.81,0.7,-0.52,-0.4,16,67.69,39.27,-32.45,8,1,1]],\"deep\":[0.07,66.68,40.48,-30.71,0.46,-0.52,-0.4,16,70.32,25.31,-37.01,15.49,1,1]}",
+  "at": "2026-12-23T00:54:41.617Z"
+ },
+ "camera: recentre from far away: the camera rides over the terrain, never through it": {
+  "pass": true,
+  "info": "{\"frames\":71,\"maxMove60\":6.317,\"maxSpike60\":6.278,\"minSdf\":0.73,\"reversals\":0,\"worst\":[[0.07,114.52,20.91,-62.32,13.57,-0.52,-0.4,20,123.15,9.3,-77.27,20,1,1],[0.07,99.91,35.44,-47.68,29.05,-0.52,-0.4,20,108.57,23.96,-62.7,20,1,1]],\"deep\":[0.1,71.92,49.45,-19.63,0.73,-0.52,-0.4,20,80.68,38.3,-34.8,20,1,1]}",
+  "at": "2026-12-23T00:54:50.352Z"
+ },
+ "camera: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T00:54:50.353Z"
+ },
+ "tools: Carve digs where the cursor is (70 px above the finger), spends Echo, live cost": {
+  "pass": true,
+  "info": "{\"sdf\":[0,0.69],\"spent\":22.6,\"cursor\":{\"py\":168.53294372558594,\"label\":\"5 Echo\"},\"finger\":238.53293763337132}",
+  "at": "2026-12-23T00:55:03.892Z"
+ },
+ "tools: Undo restores the ground and refunds the Echo": {
+  "pass": true,
+  "info": "{\"sdf\":0,\"refunded\":22.6,\"spent\":22.6}",
+  "at": "2026-12-23T00:55:04.981Z"
+ },
+ "tools: Raise builds up ground and spends Echo": {
+  "pass": true,
+  "info": "{\"sdf\":[0,-0.78],\"spent\":25.42}",
+  "at": "2026-12-23T00:55:09.097Z"
+ },
+ "tools: Smooth changes the bump and costs only what moved": {
+  "pass": true,
+  "info": "{\"spent\":5.38}",
+  "at": "2026-12-23T00:55:12.949Z"
+ },
+ "tools: Flatten levels; a second pass over flat ground costs ~nothing (pay only for change)": {
+  "pass": true,
+  "info": "{\"first\":1.12,\"second\":0}",
+  "at": "2026-12-23T00:55:20.787Z"
+ },
+ "tools: a quick tap with a brush edits nothing": {
+  "pass": true,
+  "info": "{\"spent\":0}",
+  "at": "2026-12-23T00:55:23.032Z"
+ },
+ "tools: a second finger cancels the stroke and refunds it": {
+  "pass": true,
+  "info": "{\"during\":71.82,\"net\":0}",
+  "at": "2026-12-23T00:55:28.413Z"
+ },
+ "tools: Tunnel: tap start, tap end, cost shown, ✕ cancels, ✓ builds": {
+  "pass": true,
+  "info": "{\"bar\":\"15 Echo\",\"cost\":14.9,\"spent\":14.94}",
+  "at": "2026-12-23T00:55:37.104Z"
+ },
+ "tools: Tunnel: the pilgrims' navmesh walks it end to end": {
+  "pass": true,
+  "info": "{\"len\":2,\"endGap\":0,\"aSnap\":0.07,\"bSnap\":0.63,\"cover\":1,\"hill\":{\"inside\":8,\"a\":[-7,0],\"b\":[-19,0]}}",
+  "at": "2026-12-23T00:55:39.989Z"
+ },
+ "tools: Bridge: tap start, tap end, cost shown, ✕ cancels, ✓ builds": {
+  "pass": true,
+  "info": "{\"bar\":\"12 Echo\",\"cost\":11.5,\"spent\":11.53}",
+  "at": "2026-12-23T00:55:48.743Z"
+ },
+ "tools: Bridge: the pilgrims' navmesh walks it end to end": {
+  "pass": true,
+  "info": "{\"len\":2,\"endGap\":0,\"aSnap\":0.88,\"bSnap\":1.16,\"cover\":1}",
+  "at": "2026-12-23T00:55:51.639Z"
+ },
+ "tools: Stairs: tap start, tap end, cost shown, ✕ cancels, ✓ builds": {
+  "pass": true,
+  "info": "{\"bar\":\"11 Echo\",\"cost\":10.7,\"spent\":10.66}",
+  "at": "2026-12-23T00:55:57.952Z"
+ },
+ "tools: Stairs: the pilgrims' navmesh walks it end to end": {
+  "pass": true,
+  "info": "{\"len\":2,\"endGap\":0,\"aSnap\":0.11,\"bSnap\":0.68,\"cover\":1}",
+  "at": "2026-12-23T00:56:00.841Z"
+ },
+ "tools: Lantern: tap places one (5 Echo), shows the route; tap it again removes it (60% back)": {
+  "pass": true,
+  "info": "{\"placed\":1,\"spent\":5,\"dots\":3,\"removed\":0,\"back\":3}",
+  "at": "2026-12-23T00:56:05.743Z"
+ },
+ "tools: out of Echo: brushes change nothing, tools show as unaffordable": {
+  "pass": true,
+  "info": "{\"sdf\":[0.00008147347389955706,0.00008147347389955706],\"broke\":8,\"low\":true}",
+  "at": "2026-12-23T00:56:09.858Z"
+ },
+ "tools: out of Echo: the ✓ is disabled and says \"not enough\"": {
+  "pass": true,
+  "info": "{\"disabled\":true,\"txt\":\"12 Echo · not enough\"}",
+  "at": "2026-12-23T00:56:12.717Z"
+ },
+ "tools: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T00:56:13.256Z"
+ },
+ "wizards: 3× speed through the ⋯ sheet": {
+  "pass": true,
+  "info": "{\"timeScale\":3}",
+  "at": "2026-12-23T00:56:54.752Z"
+ },
+ "wizards: the group walks toward the beacon": {
+  "pass": true,
+  "info": "{\"from\":48.6,\"to\":27.4}",
+  "at": "2026-12-23T00:56:54.753Z"
+ },
+ "wizards: Echo regen is per game second (so 3× game speed = 3× game seconds per second = 9× Echo/s)": {
+  "pass": true,
+  "info": "{\"at3x\":{\"perGameS\":2.700000000000112,\"ts\":3},\"at1x\":{\"perGameS\":0.9000000000000853,\"ts\":1},\"timeScale\":1}",
+  "at": "2026-12-23T00:57:00.184Z"
+ },
+ "wizards: camera and music run in real time at 3×": {
+  "pass": true,
+  "info": "{\"ease3\":0.26,\"ease1\":0.31,\"musicRate\":[1,1]}",
+  "at": "2026-12-23T00:57:00.185Z"
+ },
+ "wizards: Stop halts the group (button says Go), Go sends them on": {
+  "pass": true,
+  "info": "{\"movedHalted\":0,\"movedGo\":10.34,\"label\":\"▶Go\"}",
+  "at": "2026-12-23T00:57:09.487Z"
+ },
+ "wizards: tap a wizard → the camera follows them": {
+  "pass": true,
+  "info": "{\"tapped\":\"Ilse\",\"followed\":\"Ilse\",\"target\":true}",
+  "at": "2026-12-23T00:57:10.861Z"
+ },
+ "wizards: walkable-ground view toggles on (drawn) and off": {
+  "pass": true,
+  "info": "{\"on\":true,\"visible\":true,\"meshes\":22,\"tris\":1408,\"onGround\":0.995,\"samples\":609,\"off\":true}",
+  "at": "2026-12-23T00:57:15.585Z"
+ },
+ "wizards: walkable-ground view lies on the terrain (≥ 90 % of its vertices within 0.6 m)": {
+  "pass": true,
+  "info": "{\"on\":true,\"visible\":true,\"meshes\":22,\"tris\":1408,\"onGround\":0.995,\"samples\":609}",
+  "at": "2026-12-23T00:57:15.586Z"
+ },
+ "wizards: a way that leads into the Hush: \"!\" (refuse)": {
+  "pass": true,
+  "info": "{\"marks\":\"!!!!!!\",\"lowY\":-1.8,\"alive\":6,\"beaconY\":13.5,\"groupY\":13.4}",
+  "at": "2026-12-23T00:57:15.997Z"
+ },
+ "wizards: cut off by a moat: they wait, \"?\" shown": {
+  "pass": true,
+  "info": "{\"stuck\":4,\"marks\":\"????\",\"n\":6,\"c\":[56.945610837968964,13.798718338282,-5.118126132727824],\"domMarks\":0}",
+  "at": "2026-12-23T00:57:21.787Z"
+ },
+ "wizards: buried under Raise: the wizard climbs out on top": {
+  "pass": true,
+  "info": "{\"sdfChest\":0.76,\"rise\":4.72}",
+  "at": "2026-12-23T00:57:22.996Z"
+ },
+ "wizards: never fell through the terrain / NaN": {
+  "pass": true,
+  "info": "{\"below\":0,\"nan\":0,\"samples\":3364}",
+  "at": "2026-12-23T00:57:23.069Z"
+ },
+ "wizards: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T00:57:23.070Z"
+ },
+ "scenario: walk starts": {
+  "pass": true,
+  "info": "goal set at 1.33s, first move at 1.8s sim (16 tiles baked by then)",
+  "at": "2026-12-23T00:58:26.456Z"
+ },
+ "scenario: tap a pilgrim to follow": {
+  "pass": true,
+  "info": "tapped Varo at 360,264, following Varo",
+  "at": "2026-12-23T00:58:26.456Z"
+ },
+ "scenario: stop / go": {
+  "pass": true,
+  "info": "moved 0.00 m halted, 7.58 m after go",
+  "at": "2026-12-23T00:58:26.456Z"
+ },
+ "scenario: guide lantern placed + reached": {
+  "pass": true,
+  "info": "placed=1, retargeted=6, reached=true",
+  "at": "2026-12-23T00:58:26.457Z"
+ },
+ "scenario: stuck detection (moat around the goal)": {
+  "pass": true,
+  "info": "29 cuts in 8 ms; Ilse:WALK? d=12.2 Toma:WALK? d=10.7 Varo:WALK d=24 Nadi:WALK d=13.5 Ossian:WALK? d=10 Mirel:WALK d=9.6",
+  "at": "2026-12-23T00:58:26.457Z"
+ },
+ "scenario: edit re-bakes the navmesh": {
+  "pass": true,
+  "info": "bridge ok=true (5.0 ms main thread for the voxel edit)",
+  "at": "2026-12-23T00:58:26.457Z"
+ },
+ "scenario: the way opens: freed and arriving": {
+  "pass": true,
+  "info": "arrived: Mirel, Ossian, Nadi; Ilse:WALK? d=12.2 Toma:REST d=7.2 Varo:WALK d=4.3 Nadi:SING d=2.9 Ossian:SING d=2.8 Mirel:SING d=2.9",
+  "at": "2026-12-23T00:58:26.457Z"
+ },
+ "scenario: rescue": {
+  "pass": true,
+  "info": "ghost=1, back=true, {\"name\":\"Toma\",\"role\":2,\"look\":1,\"lantern\":[1,0.767573089962708,0.4397960305213928]}",
+  "at": "2026-12-23T00:58:26.458Z"
+ },
+ "beacons: the first cairn is reached and lit without help": {
+  "pass": true,
+  "info": "{\"lit\":1,\"alive\":6,\"t\":42.41666666666554,\"gameSeconds\":41}",
+  "at": "2026-12-23T00:59:15.725Z"
+ },
+ "beacons: after the singing the next beacon wakes": {
+  "pass": true,
+  "info": "{\"list\":2,\"cur\":1,\"evs\":[\"beacon:lit0\",\"story\",\"beacon:next1\"]}",
+  "at": "2026-12-23T00:59:25.120Z"
+ },
+ "beacons: beacon kinds: every third is special (Deep Bell / Gathering Fire), the 9th is the Crown": {
+  "pass": true,
+  "info": "1:0 2:1 3:0 4:0 5:2 6:0 7:0 8:3",
+  "at": "2026-12-23T01:00:55.688Z"
+ },
+ "beacons: region changes (Pale Steps, Silent Crown) with their card": {
+  "pass": true,
+  "info": "{\"regions\":[\"The Pale Steps\",\"The Silent Crown\"],\"cardsInDom\":0}",
+  "at": "2026-12-23T01:00:55.823Z"
+ },
+ "beacons: story lines appear along the way": {
+  "pass": true,
+  "info": "{\"n\":9,\"first\":\"\\\"We carry the last of the fire,\\\" said the eldest. \\\"Up is the only way left.\\\"\"}",
+  "at": "2026-12-23T01:00:55.823Z"
+ },
+ "beacons: the Crown → victory screen": {
+  "pass": true,
+  "info": "{\"victory\":true,\"over\":true,\"screen\":true,\"text\":\"\\n      \\n      The Crown is lit.\\n      They stand above the Hush, at the top of the world, and sing. The mountain remembe\"}",
+  "at": "2026-12-23T01:00:55.824Z"
+ },
+ "beacons: Keep climbing → endless mode, a new beacon beyond the Crown": {
+  "pass": true,
+  "info": "{\"over\":false,\"screen\":false,\"rate\":0.153,\"beacons\":9,\"cur\":9,\"lit\":false}",
+  "at": "2026-12-23T01:01:18.065Z"
+ },
+ "beacons: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T01:01:18.065Z"
+ },
+ "dangers: the Hush rises": {
+  "pass": true,
+  "info": "{\"from\":-19.364074069187016,\"to\":-19.090324069187005}",
+  "at": "2026-12-23T01:01:30.847Z"
+ },
+ "dangers: Hush surge: warning, swell of several metres, then sinks back partway": {
+  "pass": true,
+  "info": "{\"base\":-19.09,\"peak\":-11.01,\"end\":-14.68,\"warned\":true}",
+  "at": "2026-12-23T01:02:08.385Z"
+ },
+ "dangers: a shade crawls up; a Carve stroke right under it throws it off": {
+  "pass": true,
+  "info": "{\"before\":{\"n\":1,\"x\":460.67492333711317,\"y\":297.5976402038829,\"crushed\":0,\"undo\":0},\"after\":{\"crushed\":1,\"dying\":0,\"undo\":1,\"dbg\":[[0,4.16,false,1.4,4.1],[0,5.96,false,1.4,5.5],[0,5.97,false,1.4,5.4],[0,5.95,false,1.4,5.3],[0,5.84,false,1.3,5.1],[0,5.62,false,1.3,4.8]]}}",
+  "at": "2026-12-23T01:02:13.939Z"
+ },
+ "dangers: a cracked ledge: Raise on it shores it up": {
+  "pass": true,
+  "info": "{\"before\":{\"n\":1,\"x\":457.5,\"y\":237.626659377181,\"undo\":1},\"after\":{\"n\":0,\"undo\":2}}",
+  "at": "2026-12-23T01:02:17.933Z"
+ },
+ "dangers: avalanches: never from edits, only the timer (\"The mountain groans…\")": {
+  "pass": true,
+  "info": "{\"before\":2,\"afterEdits\":2,\"afterTimer\":6,\"warned\":true}",
+  "at": "2026-12-23T01:02:26.357Z"
+ },
+ "dangers: a rolling boulder crushes a shade": {
+  "pass": true,
+  "info": "{\"crushed\":1,\"dying\":true,\"state\":\"rolling\"}",
+  "at": "2026-12-23T01:02:28.009Z"
+ },
+ "dangers: blizzard: thick fog, slower walking, half Echo; gusts and lightning strike": {
+  "pass": true,
+  "info": "{\"fog0\":0.0035,\"fog1\":0.01575,\"gusts\":1,\"strikes\":1,\"speed\":0.7,\"echo\":0.5,\"snow\":true}",
+  "at": "2026-12-23T01:02:31.435Z"
+ },
+ "dangers: an Echo shrine touched by a pilgrim: +40 Echo": {
+  "pass": true,
+  "info": "{\"gain\":41.4}",
+  "at": "2026-12-23T01:02:32.990Z"
+ },
+ "dangers: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T01:02:32.991Z"
+ },
+ "lose: all lanterns quiet → game over screen": {
+  "pass": true,
+  "info": "{\"over\":true,\"victory\":false,\"screen\":true,\"text\":\"\\n      \\n      The last lantern has gone quiet.\\n      The Hush closes over the mountain. Their climb \"}",
+  "at": "2026-12-23T01:02:41.305Z"
+ },
+ "lose: Begin again → a fresh run": {
+  "pass": true,
+  "info": "{\"over\":false,\"alive\":6,\"title\":false,\"started\":true}",
+  "at": "2026-12-23T01:02:47.138Z"
+ },
+ "lose: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T01:02:47.139Z"
+ },
+ "save: checkpoint written after the beacon (with the run)": {
+  "pass": true,
+  "info": "{\"lit\":1,\"hasRun\":true,\"pilgrims\":6}",
+  "at": "2026-12-23T01:03:04.271Z"
+ },
+ "save: title shows Continue with the summary": {
+  "pass": true,
+  "info": "Continue  ·  beacon 1  ·  6 lanterns  ·  7 m climbed",
+  "at": "2026-12-23T01:03:08.190Z"
+ },
+ "save: Continue: same beacons": {
+  "pass": true,
+  "info": "{\"before\":[[0,true,[54.6,13.5,-4.1]],[1,false,[52.7,29.2,-52]]],\"after\":[[0,true,[54.6,13.5,-4.1]],[1,false,[52.7,29.2,-52]]]}",
+  "at": "2026-12-23T01:03:13.797Z"
+ },
+ "save: Continue: same wizards (no duplicates)": {
+  "pass": true,
+  "info": "{\"before\":[\"Ilse\",\"Mirel\",\"Nadi\",\"Ossian\",\"Toma\",\"Varo\"],\"after\":[\"Ilse\",\"Mirel\",\"Nadi\",\"Ossian\",\"Toma\",\"Varo\"]}",
+  "at": "2026-12-23T01:03:13.797Z"
+ },
+ "save: Continue: Echo restored": {
+  "pass": true,
+  "info": "{\"saved\":200,\"after\":200}",
+  "at": "2026-12-23T01:03:13.798Z"
+ },
+ "save: Continue: terrain edits restored": {
+  "pass": true,
+  "info": "{\"saved\":0.91,\"after\":0.91}",
+  "at": "2026-12-23T01:03:13.798Z"
+ },
+ "save: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T01:03:13.799Z"
+ },
+ "pause: ⋯ → Menu opens the pause menu (game paused)": {
+  "pass": true,
+  "info": "{\"open\":true,\"paused\":true}",
+  "at": "2026-12-23T01:03:20.783Z"
+ },
+ "pause: every tab opens (How to play, Controls, Settings, Experimental)": {
+  "pass": true,
+  "info": "[\"How to play\",\"Controls\",\"Settings\",\"Experimental\"]",
+  "at": "2026-12-23T01:03:26.202Z"
+ },
+ "pause: settings apply live: difficulty, volume (master gain), sensitivity": {
+  "pass": true,
+  "info": "{\"set\":{\"volume\":0.3,\"music\":0.15,\"sensitivity\":2.25,\"quality\":\"high\",\"difficulty\":2,\"fullscreen\":false},\"master\":0.30000001192092896,\"sens\":2.25,\"quality\":\"high\"}",
+  "at": "2026-12-23T01:03:39.708Z"
+ },
+ "pause: Experimental switch flips and is stored": {
+  "pass": true,
+  "info": "{\"x\":815,\"y\":173.109375,\"was\":\"On\",\"now\":\"Off\",\"stored\":[[\"hushward_features\",\"{\\\"barks\\\":false}\"]]}",
+  "at": "2026-12-23T01:03:41.180Z"
+ },
+ "pause: Resume closes the menu and unpauses": {
+  "pass": true,
+  "info": "{\"open\":false,\"paused\":false}",
+  "at": "2026-12-23T01:03:41.997Z"
+ },
+ "pause: settings remembered after a reload (quality applied, sensitivity, difficulty, volume)": {
+  "pass": true,
+  "info": "{\"set\":{\"volume\":0.3,\"music\":0.15,\"sensitivity\":2.25,\"quality\":\"high\",\"difficulty\":2,\"fullscreen\":false},\"quality\":\"high\",\"sens\":2.25,\"diff\":2,\"master\":0.30000001192092896}",
+  "at": "2026-12-23T01:03:49.029Z"
+ },
+ "pause: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T01:03:49.031Z"
+ },
+ "audio: music starts after the first tap (context running, the song advances)": {
+  "pass": true,
+  "info": "{\"before\":{\"ctx\":\"suspended\",\"playing\":false},\"after\":{\"ctx\":\"running\",\"track\":7,\"playing\":true,\"advanced\":1.63,\"rate\":1,\"src\":\"08_embers_under_snow.ogg\"}}",
+  "at": "2026-12-23T01:03:56.560Z"
+ },
+ "audio: sfx fire and the wavs are decoded": {
+  "pass": true,
+  "info": "{\"n\":1,\"names\":[\"bell\"],\"loaded\":[\"bell\",\"grind\",\"quiet\",\"rumble\",\"wind\",\"voice_0\",\"voice_1\",\"voice_2\",\"voice_3\",\"voice_4\",\"voice_5\",\"voice_6\",\"voice_7\"]}",
+  "at": "2026-12-23T01:03:56.971Z"
+ },
+ "audio: music muffled near the Hush (low-pass drops)": {
+  "pass": true,
+  "info": "{\"before\":20000,\"near\":4447.20068359375,\"closeness\":0.9,\"keys\":null}",
+  "at": "2026-12-23T01:03:59.663Z"
+ },
+ "audio: music stays at normal speed at 3×": {
+  "pass": true,
+  "info": "[1,1]",
+  "at": "2026-12-23T01:04:00.799Z"
+ },
+ "audio: songs crossfade into the next": {
+  "pass": true,
+  "info": "{\"before\":7,\"after\":13,\"bothPlaying\":2}",
+  "at": "2026-12-23T01:04:09.063Z"
+ },
+ "audio: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T01:04:09.063Z"
+ },
+ "layout: pixel7: title fits (buttons reachable)": {
+  "pass": true,
+  "info": "{\"cut\":[],\"scrollable\":false,\"btnH\":[]}",
+  "at": "2026-12-23T01:04:21.669Z"
+ },
+ "layout: pixel7: HUD — no overlaps, nothing cut off, targets ≥ 44 px, text ≥ 11 px": {
+  "pass": true,
+  "info": "{\"overlaps\":[],\"cut\":[],\"small\":[],\"tiny\":[]}",
+  "at": "2026-12-23T01:04:21.670Z"
+ },
+ "layout: pixel7: tool fan — all 9 on screen, no overlaps, ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":[],\"ov\":[],\"small\":[],\"szCut\":false,\"szOv\":[]}",
+  "at": "2026-12-23T01:04:21.670Z"
+ },
+ "layout: pixel7: ⋯ sheet fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0}",
+  "at": "2026-12-23T01:04:21.671Z"
+ },
+ "layout: pixel7: pause menu fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0,\"hidden\":0}",
+  "at": "2026-12-23T01:04:21.671Z"
+ },
+ "layout: small: title fits (buttons reachable)": {
+  "pass": true,
+  "info": "{\"cut\":[],\"scrollable\":false,\"btnH\":[]}",
+  "at": "2026-12-23T01:04:33.043Z"
+ },
+ "layout: small: HUD — no overlaps, nothing cut off, targets ≥ 44 px, text ≥ 11 px": {
+  "pass": true,
+  "info": "{\"overlaps\":[],\"cut\":[],\"small\":[],\"tiny\":[]}",
+  "at": "2026-12-23T01:04:33.043Z"
+ },
+ "layout: small: tool fan — all 9 on screen, no overlaps, ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":[],\"ov\":[],\"small\":[],\"szCut\":false,\"szOv\":[]}",
+  "at": "2026-12-23T01:04:33.043Z"
+ },
+ "layout: small: ⋯ sheet fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0}",
+  "at": "2026-12-23T01:04:33.044Z"
+ },
+ "layout: small: pause menu fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0,\"hidden\":0}",
+  "at": "2026-12-23T01:04:33.044Z"
+ },
+ "layout: tall: title fits (buttons reachable)": {
+  "pass": true,
+  "info": "{\"cut\":[],\"scrollable\":false,\"btnH\":[]}",
+  "at": "2026-12-23T01:04:44.916Z"
+ },
+ "layout: tall: HUD — no overlaps, nothing cut off, targets ≥ 44 px, text ≥ 11 px": {
+  "pass": true,
+  "info": "{\"overlaps\":[],\"cut\":[],\"small\":[],\"tiny\":[]}",
+  "at": "2026-12-23T01:04:44.917Z"
+ },
+ "layout: tall: tool fan — all 9 on screen, no overlaps, ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":[],\"ov\":[],\"small\":[],\"szCut\":false,\"szOv\":[]}",
+  "at": "2026-12-23T01:04:44.917Z"
+ },
+ "layout: tall: ⋯ sheet fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0}",
+  "at": "2026-12-23T01:04:44.918Z"
+ },
+ "layout: tall: pause menu fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0,\"hidden\":0}",
+  "at": "2026-12-23T01:04:44.918Z"
+ },
+ "layout: tablet: title fits (buttons reachable)": {
+  "pass": true,
+  "info": "{\"cut\":[],\"scrollable\":false,\"btnH\":[]}",
+  "at": "2026-12-23T01:04:59.324Z"
+ },
+ "layout: tablet: HUD — no overlaps, nothing cut off, targets ≥ 44 px, text ≥ 11 px": {
+  "pass": true,
+  "info": "{\"overlaps\":[],\"cut\":[],\"small\":[],\"tiny\":[]}",
+  "at": "2026-12-23T01:04:59.325Z"
+ },
+ "layout: tablet: tool fan — all 9 on screen, no overlaps, ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":[],\"ov\":[],\"small\":[],\"szCut\":false,\"szOv\":[]}",
+  "at": "2026-12-23T01:04:59.326Z"
+ },
+ "layout: tablet: ⋯ sheet fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0}",
+  "at": "2026-12-23T01:04:59.327Z"
+ },
+ "layout: tablet: pause menu fits, buttons ≥ 44 px": {
+  "pass": true,
+  "info": "{\"cut\":false,\"small\":0,\"hidden\":0}",
+  "at": "2026-12-23T01:04:59.327Z"
+ },
+ "layout: safe-area insets used by the HUD (viewport-fit=cover)": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T01:04:59.334Z"
+ },
+ "desktop: right-drag orbits, wheel zooms": {
+  "pass": true,
+  "info": "{\"dyaw\":-0.67,\"dist\":[24,33.71827200000001]}",
+  "at": "2026-12-23T01:05:18.124Z"
+ },
+ "desktop: WASD moves, Q/E turn": {
+  "pass": true,
+  "info": "{\"moved\":13.7,\"dyaw\":0.64}",
+  "at": "2026-12-23T01:05:21.873Z"
+ },
+ "desktop: F follows the group again": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T01:05:24.069Z"
+ },
+ "desktop: mouse Carve digs and spends Echo; Ctrl+Z restores and refunds": {
+  "pass": true,
+  "info": "{\"sdf\":[0,0.43,0],\"echo\":[154.2,150.9,155.5]}",
+  "at": "2026-12-23T01:05:29.826Z"
+ },
+ "desktop: Bridge: drag shows length + cost, release builds": {
+  "pass": true,
+  "info": "{\"label\":\"15 m  ·  14 Echo\"}",
+  "at": "2026-12-23T01:05:41.251Z"
+ },
+ "desktop: 6 + click places a guide lantern": {
+  "pass": true,
+  "info": "",
+  "at": "2026-12-23T01:05:43.112Z"
+ },
+ "desktop: Space stops, Tab speeds up, V walkable view, Esc pauses (1×) and resumes": {
+  "pass": true,
+  "info": "{\"halted\":true,\"ts\":2,\"wv\":true,\"pz\":{\"menu\":true,\"paused\":true,\"ts\":1},\"pz2\":{\"menu\":false,\"ts\":2}}",
+  "at": "2026-12-23T01:05:49.476Z"
+ },
+ "desktop: click a wizard → follow them": {
+  "pass": true,
+  "info": "Ilse",
+  "at": "2026-12-23T01:05:51.152Z"
+ },
+ "desktop: no console errors": {
+  "pass": true,
+  "info": "[]",
+  "at": "2026-12-23T01:05:52.677Z"
+ },
+ "perf: 4 min at 3×: no main-thread frame over 50 ms": {
+  "pass": true,
+  "info": "{\"frames\":2261,\"worst\":[25.4,22.2,18.4,14.6,14.4],\"over50\":0,\"avg\":3.36}",
+  "at": "2026-12-23T01:09:59.315Z"
+ },
+ "perf: 4 min: memory not growing": {
+  "pass": true,
+  "info": "{\"heapMB\":[50.2,50.5,54.7,57.1,55.1,56.1,57.3,55.6],\"geos\":[142,143,164,180,197,216,217,217]}",
+  "at": "2026-12-23T01:09:59.316Z"
+ },
+ "perf: 4 min: no console errors or warnings": {
+  "pass": true,
+  "info": "{\"errors\":[],\"warnings\":[],\"lit\":3}",
+  "at": "2026-12-23T01:09:59.316Z"
+ }
+}
