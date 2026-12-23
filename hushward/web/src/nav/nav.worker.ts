@@ -146,12 +146,48 @@ function addBoxes(pos: Float32Array, idx: Int32Array, ob: number[]): { pos: Floa
   return { pos: np, idx: ni };
 }
 
+/** Height of the actual (Surface Nets) ground nearest to y at (x, z): the walk view is draped on it.
+ *  Recast's detail heights sit on the voxelised spans, ~0.25-0.5 m above the real surface on slopes. */
+function groundLookup(pos: Float32Array, idx: Int32Array): (x: number, y: number, z: number) => number {
+  const cells = new Map<number, number[]>();
+  const key = (cx: number, cz: number): number => (cx + 4096) * 8192 + (cz + 4096);
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const x0 = Math.floor(Math.min(pos[a], pos[b], pos[c])), x1 = Math.floor(Math.max(pos[a], pos[b], pos[c]));
+    const z0 = Math.floor(Math.min(pos[a + 2], pos[b + 2], pos[c + 2])), z1 = Math.floor(Math.max(pos[a + 2], pos[b + 2], pos[c + 2]));
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      const k = key(cx, cz);
+      let l = cells.get(k);
+      if (!l) cells.set(k, (l = []));
+      l.push(t);
+    }
+  }
+  return (x, y, z) => {
+    const l = cells.get(key(Math.floor(x), Math.floor(z)));
+    if (!l) return y;
+    let best = y, bd = 1.2;
+    for (const t of l) {
+      const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+      const ax = pos[a], az = pos[a + 2], bx = pos[b], bz = pos[b + 2], cx = pos[c], cz = pos[c + 2];
+      const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(den) < 1e-9) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den;
+      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den;
+      if (u < -1e-4 || v < -1e-4 || u + v > 1 + 1e-4) continue;
+      const h = u * pos[a + 1] + v * pos[b + 1] + (1 - u - v) * pos[c + 1];
+      const d = Math.abs(h - y);
+      if (d < bd) { bd = d; best = h; }
+    }
+    return best;
+  };
+}
+
 /** walk_view.gd data. Godot's navmesh polygons are Recast's *detail* triangles (they follow the ground within
  *  a few cm); the coarse polygons only touch the ground at their corners and float over / cut through bumps.
  *  So the view is drawn from the detail mesh: fill triangles (x,y,z per vertex) with a 0/1 rim flag per vertex
  *  and the polygon each triangle belongs to (the view hides polygons the pilgrims can't use), plus the outer
  *  edges (sides with no neighbour) as draped segments with their polygon. */
-function debugFrom(pm: RecastPolyMesh, dm: RecastPolyMeshDetail | null | undefined): TileDebug {
+function debugFrom(pm: RecastPolyMesh, dm: RecastPolyMeshDetail | null | undefined, ground: (x: number, y: number, z: number) => number): TileDebug {
   const nvp = pm.nvp(), np = pm.npolys(), nvt = pm.nverts();
   const bmin = pm.bmin(), cs = pm.cs(), ch = pm.ch();
   const vx = new Float32Array(nvt * 3);
@@ -198,7 +234,7 @@ function debugFrom(pm: RecastPolyMesh, dm: RecastPolyMeshDetail | null | undefin
         const ti = (tb + t) * 4;
         const ids = [dm.tris(ti), dm.tris(ti + 1), dm.tris(ti + 2)];
         const flags = dm.tris(ti + 3);
-        const P = ids.map((i) => [dm.verts((vb + i) * 3), dm.verts((vb + i) * 3 + 1), dm.verts((vb + i) * 3 + 2)]);
+        const P = ids.map((i) => { const x = dm.verts((vb + i) * 3), z = dm.verts((vb + i) * 3 + 2); return [x, ground(x, dm.verts((vb + i) * 3 + 1), z), z]; });
         for (const k of [0, 2, 1]) {
           fill.push(P[k][0], P[k][1], P[k][2]);
           rim.push(rims[p].length && onRim(p, P[k][0], P[k][2]) ? 1 : 0);
@@ -282,7 +318,7 @@ function bake(tx: number, tz: number, genN: number, wantDebug: boolean, obstacle
     }, { buildBvTree: true }, true);
     const pm = r.intermediates.polyMesh;
     const npolys = pm ? pm.npolys() : 0;
-    const debug = wantDebug && pm ? debugFrom(pm, r.intermediates.polyMeshDetail) : null;
+    const debug = wantDebug && pm ? debugFrom(pm, r.intermediates.polyMeshDetail, groundLookup(pos, idx)) : null;
     const centers = pm ? polyCenters(pm) : null;
     // free the intermediates we kept for the debug view
     const it = r.intermediates;

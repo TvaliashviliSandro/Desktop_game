@@ -107,9 +107,17 @@ export class Indicators {
       let moved = false;
       for (const r of this.avoid) {
         if (!r.width || px < r.left - M || px > r.right + M || py < r.top - M || py > r.bottom + M) continue;
-        const up = r.top - M, left = r.left - M;
-        if (up >= this.safe.y0 && (py - up <= px - left || left < this.safe.x0)) py = up;
-        else px = left;
+        // the nearest way out that stays inside the marker area (up, down, left or right of the button)
+        const s = this.safe;
+        const opts: [number, number][] = [[px, r.top - M], [px, r.bottom + M], [r.left - M, py], [r.right + M, py]];
+        let best: [number, number] | null = null, bd = Infinity;
+        for (const o of opts) {
+          if (o[0] < s.x0 - 1 || o[0] > s.x1 + 1 || o[1] < s.y0 - 1 || o[1] > s.y1 + 1) continue;
+          const d = Math.hypot(o[0] - px, o[1] - py);
+          if (d < bd) { bd = d; best = o; }
+        }
+        if (!best) continue;
+        [px, py] = best;
         moved = true;
       }
       if (!moved) break;
