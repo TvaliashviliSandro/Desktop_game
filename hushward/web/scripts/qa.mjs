@@ -217,10 +217,11 @@ async function boot() {
       steps.push(['Go → lesson 6', await waitLesson(6)]);
       // 6 lantern
       await h.fanPick('Lantern');
-      const c = await groundPoint(h, 2, -14);
+      await h.ev(() => { window.__lp = 0; window.hush.events.on('lantern:place', () => window.__lp++); });
+      const c = { x: 560, y: 190 };
       await h.tap(c.x, c.y);
       await sleep(800);
-      const fin = await h.ev(() => ({ shown: document.querySelector('.tutorial').classList.contains('show'), done: localStorage.getItem('hushward_tutorial_done'), lanterns: window.hush.guides.lanterns.length }));
+      const fin = await h.ev(() => ({ shown: document.querySelector('.tutorial').classList.contains('show'), done: localStorage.getItem('hushward_tutorial_done'), lanterns: window.__lp }));
       steps.push(['Lantern → lesson complete', !fin.shown && fin.done === '1' && fin.lanterns > 0, { ...fin, tap: [c.x, c.y], echo: await h.ev(() => window.hush.economy.echo) }]);
     } else {
       const m = h.page.mouse;
@@ -468,7 +469,27 @@ async function tools() {
   check('a second finger cancels the stroke and refunds it', spentOf(c0, mid) > 0.5 && Math.abs(spentOf(c0, c1)) < 0.05 && c1.undo === c0.undo, { during: spentOf(c0, mid), net: spentOf(c0, c1) });
 
   // path tools
-  for (const [name, a, b] of [['Bridge', [-4, -2], [4, -12]], ['Tunnel', [0, -3], [0, -16]], ['Stairs', [3, -2], [6, -12]]]) {
+  // a tunnel goes through a hill: find a nearby 12 m run whose line is mostly inside rock
+  const hill = await h.ev(() => {
+    const g = window.hush, c = g.state.centroid(), V = c.constructor, TE = g.world.editor.constructor;
+    let best = null;
+    for (let ai = 0; ai < 24; ai++) for (const d0 of [3, 5, 7]) {
+      const ang = ai / 24 * Math.PI * 2, dx = Math.cos(ang), dz = Math.sin(ang);
+      const A = new V(c.x + dx * d0, 0, c.z + dz * d0); A.y = g.world.surfaceY(A.x, A.z, c.y + 8);
+      const B = new V(A.x + dx * 12, 0, A.z + dz * 12); B.y = g.world.surfaceY(B.x, B.z, A.y + 20);
+      if (!g.world.isEditable(B.x, B.z) || Math.abs(A.y - c.y) > 2) continue;
+      const E = TE.tunnelEnd(A, B); if (!E) continue;
+      let inside = 0;
+      for (let i = 1; i < 10; i++) { const t = i / 10; if (g.world.sdf(A.x + (E.x - A.x) * t, A.y + (E.y - A.y) * t + 1.2, A.z + (E.z - A.z) * t) < 0) inside++; }
+      if (!best || inside > best.inside) best = { inside, a: [A.x - c.x, A.z - c.z], b: [B.x - c.x, B.z - c.z] };
+    }
+    if (best) { g.rig.stopFollowing(); g.rig.focus.set(c.x + (best.a[0] + best.b[0]) / 2, c.y, c.z + (best.a[1] + best.b[1]) / 2); g.rig.distance = 26; g.rig.pitch = -0.9; }
+    return best;
+  });
+  await sleep(2500);
+  const tunnelAB = hill && hill.inside >= 5 ? [hill.a, hill.b] : [[0, -3], [0, -16]];
+  for (const [name, a, b] of [['Tunnel', ...tunnelAB], ['Bridge', [-4, -2], [4, -12]], ['Stairs', [3, -2], [6, -12]]]) {
+    if (name === 'Bridge') { await h.ev(() => { const r = window.hush.rig; r.following = true; r.distance = 22; r.pitch = -0.7; }); await sleep(2500); }
     await h.fanPick(name);
     const pa = await groundPoint(h, ...a), pb = await groundPoint(h, ...b);
     await h.tap(pa.x, pa.y); await sleep(250);
@@ -504,6 +525,7 @@ async function tools() {
       return { len: path.length, endGap: end ? +Math.hypot(end.x - cb.x, end.z - cb.z).toFixed(2) : null, aSnap: ca ? +ca.distanceTo(A).toFixed(2) : null, bSnap: cb ? +cb.distanceTo(B).toFixed(2) : null, cover: +(on / 21).toFixed(2) };
     }, [pa.p, pb.p, name]);
     await h.shot(`tool_${name.toLowerCase()}_built`);
+    if (name === 'Tunnel') walk.hill = hill;
     check(`${name}: the pilgrims' navmesh walks it end to end`, walk.len > 0 && walk.endGap !== null && walk.endGap < 2.5 && walk.aSnap < 2 && walk.bSnap < 2.5 && walk.cover >= 0.85, walk);
   }
   // Lantern: place, route dots, remove (refund)

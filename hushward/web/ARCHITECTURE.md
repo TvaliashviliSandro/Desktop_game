@@ -326,3 +326,31 @@ the 10-16 ms outliers in the busy 4-core runs come and go with CPU contention.
 
 Not ported on purpose: Terrain3D (coarse LOD covers it), Effekseer runtime, ozz-animation runtime, Vulkan/
 SDFGI/volumetric fog (phone budget; fog + Hush shading approximate the look).
+
+## QA run (`scripts/qa.mjs`) and the walk view
+
+`node scripts/qa.mjs [section ...]` (PORT = preview port) plays the build like a player: CDP multi-touch on a
+Pixel 7 in landscape (plus 640×360, 800×360 and a tablet for the layout) and mouse/keyboard on desktop. Each
+check prints PASS/FAIL with numbers; screenshots go to `shots/qa_*.jpg`, results to `shots/qa_results.json`.
+Sections: boot (title, Begin, every tutorial lesson by its real gesture, skip), camera (pan, fling, pinch, twist,
+tilt, double-tap, ◎, idle return, per-frame jumps / reversals / camera-in-rock over ridges and cliffs, a
+recentre flight), tools (all 8 by touch, Echo bookkept through spend/refund so regen can't blur it, undo,
+second-finger cancel, path tools walkable on the navmesh, out of Echo), wizards, scenario
+(`pilgrims-scenario.mjs`), beacons (first cairn unaided, then to the Crown, endless), dangers, lose, save
+(checkpoint → reload → Continue), pause (every tab and setting, remembered after reload), audio (WebAudio graph
+and `<audio>` states), layout, perf (`PERF_MIN` minutes at 3× with the journey bot: frame times, heap,
+console), desktop. SwiftShader runs ~10-15 fps and each CDP touch event costs a frame or two, so camera numbers
+are scaled to a 60 fps frame and taps are sent in one go.
+
+Walk view: drawn from the navmesh's **detail** triangles (Godot's navmesh polygons are the detail triangles),
+draped in the worker onto the Surface Nets ground they were baked from, and only the polygons inside the bake box
+that a flood fill from the pilgrims reaches (`NavBaker.reachable`). `scripts/navmap.mjs [tag]` writes a
+top-down ground-vs-navmesh map and walk-view screenshots (`shots/navmap_before_*`: the coarse polygons floating
+over the ground, `navmap_after_*`).
+
+Beacon choice: a candidate counts only if the route to it stays inside the box the navmesh will have once it is
+the goal (`NavBaker.reachableInBox`); with none, the best-scoring walkable spot in the same area
+(`Run.reachableSite`, no rng draws). Seeds 20261220, 7 and 1234 now light the first cairn unaided.
+
+Known: dragging the camera fast along a sheer cliff can still pull the spring arm in by a couple of metres in one
+frame (the hard clamp that keeps the camera out of rock); it never ends inside rock.
