@@ -18,6 +18,10 @@ export const enum Region { KEEP = 0, ROBE = 1, ROBE_DARK = 2, HOOD = 3, TRIM = 4
 
 /** Model units → metres at pilgrim scale 1 (the Mage's head top is ~2.45 units; ours should be ~1.75 m). */
 export const MODEL_SCALE = 0.78;
+/** Running_A: ground speed of the planted foot (model units / s at scale 1: the foot is down for only ~10 % of
+ *  the cycle and sweeps back fast) and its left-foot-forward phase */
+export const RUN_SPEED = 3.3;
+export const RUN_PHASE0 = 0;
 
 export interface RoleTemplate {
   role: Role;
@@ -32,6 +36,8 @@ export interface RoleTemplate {
   walkClip: string;
   /** ground speed of the walk clip at 1x (model units / s) */
   walkSpeed: number;
+  /** normalized time of the walk clip where the left foot is furthest forward (walk ↔ run phase sync) */
+  walkPhase0: number;
   singClip: string;
 }
 
@@ -537,7 +543,10 @@ export async function loadWizards(url: string): Promise<WizardAssets> {
     mesh.bind(new THREE.Skeleton(sortedBones, inverses), new THREE.Matrix4());
     templates[role] = {
       role, group, mesh, lanternBone: lb.name, glassOffset: lan.glass, lanternLen: lan.len + 0.05,
-      idleClip, walkClip, singClip, walkSpeed: walkClip === 'Walking_C' ? 0.49 : 0.75,
+      idleClip, walkClip, singClip,
+      // ground speed: how fast the planted foot sweeps back while it is down (scale 1); left foot forward at
+      // 87.5 % (Walking_A) / 92.7 % (Walking_C, the elder's shuffle) of the cycle
+      walkSpeed: walkClip === 'Walking_C' ? 0.49 : 0.75, walkPhase0: walkClip === 'Walking_C' ? 0.927 : 0.875,
     };
   }
   return { templates, clips };

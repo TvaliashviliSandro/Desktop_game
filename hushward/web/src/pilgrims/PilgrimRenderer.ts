@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { LOOKS, PState, Role, type Pilgrim } from './Pilgrim';
-import { loadWizards, MODEL_SCALE, newUniforms, wizardMaterial, type RoleTemplate, type WizardAssets, type WizardUniforms } from './model/WizardModel';
+import { loadWizards, MODEL_SCALE, RUN_PHASE0, RUN_SPEED, newUniforms, wizardMaterial, type RoleTemplate, type WizardAssets, type WizardUniforms } from './model/WizardModel';
 
 const srgb = (c: readonly number[]): THREE.Color => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
 const HAIR = [[0.16, 0.1, 0.06], [0.06, 0.05, 0.05], [0.45, 0.2, 0.08], [0.62, 0.48, 0.26], [0.3, 0.18, 0.09], [0.22, 0.16, 0.12]];
@@ -95,6 +95,9 @@ export class Glows {
 }
 
 // ------------------------------------------------------------------ renderer
+
+/** fastest walk cadence (x the clip's own pace) before the gait becomes a run */
+const WALK_MAX = 2.4;
 
 type Anim = 'idle' | 'walk' | 'run' | 'sing' | 'sitdown' | 'sit' | 'stuck' | 'fall' | 'hit' | 'quiet';
 
@@ -225,6 +228,13 @@ export class PilgrimRenderer {
     if (b.cur === anim) return;
     const next = b.actions[anim]!;
     next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    // walk ↔ run: start the new gait at the same point of the stride (left foot forward together), so the
+    // cross-fade blends matching leg poses instead of scissoring
+    if ((anim === 'run' && b.cur === 'walk') || (anim === 'walk' && b.cur === 'run')) {
+      const from = b.actions[b.cur]!, fc = from.getClip().duration, nc = next.getClip().duration;
+      const [p0, p1] = anim === 'run' ? [b.t.walkPhase0, RUN_PHASE0] : [RUN_PHASE0, b.t.walkPhase0];
+      next.time = ((((from.time / fc - p0 + p1) % 1) + 1) % 1) * nc;
+    }
     if (b.cur) b.actions[b.cur]!.fadeOut(fade);
     b.cur = anim;
     b.curT = 0;
@@ -239,7 +249,12 @@ export class PilgrimRenderer {
     if (!p.onFloor && p.velocity.y < -3) return 'fall';
     if (p.state === PState.SING) return 'sing';
     if (p.state === PState.REST && spd < 0.2) return b.cur === 'sitdown' && b.curT < 0.9 ? 'sitdown' : b.cur === 'sit' || b.cur === 'sitdown' ? 'sit' : 'sitdown';
-    if (spd > 0.2) return p.state === PState.FLEE || spd > 3.6 ? 'run' : 'walk';
+    if (spd > 0.2) {
+      // gait by speed: these short legs walk up to WALK_MAX x their clip's pace, faster is a jog (hysteresis 15 %)
+      const sc = PilgrimRenderer.scaleOf(p) * MODEL_SCALE;
+      const toRun = b.t.walkSpeed * sc * WALK_MAX * (b.cur === 'run' ? 0.85 : 1);
+      return p.state === PState.FLEE || spd > toRun ? 'run' : 'walk';
+    }
     if (p.state === PState.STUCK || p.stuck) return 'stuck';
     return 'idle';
   }
@@ -287,10 +302,11 @@ export class PilgrimRenderer {
     this.play(b, want, want === 'quiet' || want === 'hit' ? 0.15 : want === 'fall' ? 0.2 : 0.35);
     b.curT += dt;
     const spd = a.speed;
-    // speed-synced steps (the clips' own ground speed, in model units/s, times the body scale); pilgrims
-    // stride faster than these little legs, so the cadence quickens up to ~2x and the rest is a brisk glide
-    b.actions.walk!.timeScale = THREE.MathUtils.clamp(spd / (b.t.walkSpeed * sc), 0.7, 2.0);
-    b.actions.run!.timeScale = THREE.MathUtils.clamp(spd / (1.5 * sc), 0.9, 1.7);
+    // speed-synced steps: the clips' own ground speed (planted foot, model units/s) times the body scale, so
+    // the planted foot stays put; past WALK_MAX (~1.3 m/s) the gait is a run (want()): the pilgrims' usual
+    // 2.2-3 m/s is the run clip at about its own pace
+    b.actions.walk!.timeScale = THREE.MathUtils.clamp(spd / (b.t.walkSpeed * sc), 0.6, WALK_MAX);
+    b.actions.run!.timeScale = THREE.MathUtils.clamp(spd / (RUN_SPEED * sc), 0.55, 2.5);
     b.mixer.update(dt);
 
     // ---- root transform: position, facing (model faces +Z, pilgrims face -Z), lean
