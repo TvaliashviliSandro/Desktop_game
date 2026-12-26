@@ -52,6 +52,7 @@ export function hsv(h: number, s: number, v: number): RGB {
   }
 }
 
+const hopPath: THREE.Vector3[] = [];
 const tmpA = new THREE.Vector3();
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -125,9 +126,12 @@ export class Pilgrim {
   private navVersion = -1;
   /** path-following diagnostics (scripts/path-test.mjs): replans, failed/partial paths, seconds the body was
    *  blocked by rock while the path said go, seconds in the air, last path length vs straight distance */
-  readonly dbg = { replans: 0, noPath: 0, partial: 0, blockedS: 0, airS: 0, pathLen: 0, straight: 0, wall: 0, head: 0, lastBlock: [0, 0, 0, 0, 0, 0] };
+  readonly dbg = { hops: 0, replans: 0, noPath: 0, partial: 0, blockedS: 0, airS: 0, pathLen: 0, straight: 0, wall: 0, head: 0, lastBlock: [0, 0, 0, 0, 0, 0] };
 
   private noProgressT = 0;
+  /** a short scramble back up onto the group's ground (see tryScramble) */
+  private hop: { a: THREE.Vector3; b: THREE.Vector3; t: number; dur: number } | null = null;
+  private hopCheckT = 1.5;
   private readonly lastProgressPos = new THREE.Vector3();
   private restT = 0;
   private fallStartV = 0;
@@ -277,6 +281,7 @@ export class Pilgrim {
       this.moveBody(dt, 0, 0);
       return;
     }
+    if (this.updateHop(dt)) return;
     this.think(dt);
     let dx = 0, dz = 0;
     const hasNav = this.path.length > 0;
@@ -600,6 +605,68 @@ export class Pilgrim {
     if (!this.path.length) return true;
     const e = this.path[this.path.length - 1];
     return this.pathIdx >= this.path.length - 1 && Math.hypot(e.x - this.position.x, e.z - this.position.z) < 1.2;
+  }
+
+  /**
+   * A pilgrim pushed off a small ledge by the crowd (or a gust) lands on ground the navmesh can't climb back
+   * from, or the group's route leaves a shelf by a drop the navmesh won't step down, and they stood there with
+   * '?' for the rest of the run while one runner lit the beacon. If ground that a pilgrim on their way can walk
+   * to is within a scramble (≤ 3.5 m across, ≤ 4 m up or 4.5 m down), they climb or drop
+   * onto it. A whole group under a step still needs the player.
+   */
+  private tryScramble(dt: number): void {
+    if (!this.stuck || this.refusing || this.pathReachable || this.state !== PState.WALK) { this.hopCheckT = 1.5; return; }
+    this.hopCheckT -= dt;
+    if (this.hopCheckT > 0) return;
+    this.hopCheckT = 1.5;
+    const mgr = this.mgr, nav = mgr.nav, p = this.position;
+    // only toward others who are on their way (or there): never a shortcut to a goal nobody can reach, and a
+    // group stuck together under a step stays together for the player's stairs
+    const others = mgr.alive().filter((q) => q !== this && !q.stray && (q.pathReachable || q.state === PState.SING))
+      .sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)).slice(0, 3);
+    for (const q of others) {
+      const r = nav.path(q.position, p, hopPath, 1.0);
+      if (!r.ok || r.reachable) continue; // same ground: the normal repath will find it
+      const f = r.final, up = f.y - p.y;
+      if (Math.hypot(f.x - p.x, f.z - p.z) > 3.5 || up > 4.0 || up < -4.5 || f.distanceTo(p) < 0.6) continue;
+      if (mgr.world.sdf(f.x, f.y + 1.0, f.z) < 0.3 || f.y < mgr.hushLevel + 2.5) continue;
+      this.hop = { a: p.clone(), b: f.clone(), t: 0, dur: 0.8 + Math.abs(up) * 0.12 };
+      this.dbg.hops++;
+      return;
+    }
+  }
+
+  /** the scramble itself: 0.8 s up and over, then back on the route */
+  private updateHop(dt: number): boolean {
+    this.tryScramble(dt);
+    const h = this.hop;
+    if (!h) return false;
+    h.t = Math.min(1, h.t + dt / h.dur);
+    // climbing: up the face first, then over the lip; dropping: over the edge first, then down (a straight
+    // line would cut through the ledge's corner)
+    let sx: number, sy: number;
+    if (h.b.y >= h.a.y) {
+      const ky = Math.min(1, h.t * 1.5), kx = Math.max(0, (h.t - 0.35) / 0.65);
+      sx = kx * kx * (3 - 2 * kx);
+      sy = ky * (2 - ky);
+    } else {
+      const kx = Math.min(1, h.t * 1.6), ky = Math.max(0, (h.t - 0.3) / 0.7);
+      sx = kx * (2 - kx);
+      sy = ky * ky;
+    }
+    this.position.set(h.a.x + (h.b.x - h.a.x) * sx, h.a.y + (h.b.y - h.a.y) * sy + Math.sin(h.t * Math.PI) * 0.4, h.a.z + (h.b.z - h.a.z) * sx);
+    this.velocity.set(0, 0, 0);
+    this.onFloor = true;
+    this.animate(dt, 3.0, 3.0);
+    if (h.t >= 1) {
+      this.hop = null;
+      this.position.y += 0.05;
+      this.lastProgressPos.copy(this.position);
+      this.noProgressT = 0;
+      this.repathT = 0;
+      this.setStuck(false);
+    }
+    return true;
   }
 
   /** Refuse routes that dip into (or just above) the Hush. */
