@@ -1,0 +1,17 @@
+HUSHWARD (web build) - Android install
+======================================
+
+Build: run #35 from commit 98faad010a03d7338f451dc9250a1c1ea8a27a75
+
+1. On your phone, open:
+   https://github.com/TvaliashviliSandro/Desktop_game/blob/android-web-build/Hushward.apk
+   and tap "Download" (the raw/download button).
+2. Open the downloaded Hushward.apk. If Android asks, allow
+   "Install unknown apps" for your browser / file manager.
+3. Tap Install, then Open. The game runs in landscape, full screen.
+
+Updating: just install the new APK over the old one.
+If Android says "App not installed" / package conflicts, uninstall
+the old Hushward first (the debug signing key was regenerated), then install.
+
+Requires Android 7.0+ with OpenGL ES 3 / WebGL2 (any recent phone).
