@@ -646,34 +646,43 @@ export class Run implements System {
     this.stuckT += 0.25;
     if (this.stuckT < 9 + this.wayHints * 45 || this.wayHints >= 3) return;
     this.wayHints++;
-    // the stuck pilgrim nearest the beacon, and the ground between them and it
-    let lead = stuck[0], best = Infinity;
+    // part of the group walks on: the stuck ones are cut off, and the way to build leads back to the others
+    const free = grp.filter((p) => !p.stuck && !p.stray);
+    let lead = stuck[0], best = Infinity, goal = b.position;
     for (const p of stuck) {
       const d = Math.hypot(p.position.x - b.position.x, p.position.z - b.position.z);
       if (d < best) { best = d; lead = p; }
     }
+    if (free.length) {
+      let bf = Infinity;
+      for (const q of free) {
+        const d = q.position.distanceTo(lead.position);
+        if (d < bf) { bf = d; goal = q.position; }
+      }
+    }
     const w = this.game.world, at = lead.position;
-    const fx = (b.position.x - at.x) / (best || 1), fz = (b.position.z - at.z) / (best || 1);
-    const rise = b.position.y - at.y;
+    const dist = Math.hypot(goal.x - at.x, goal.z - at.z) || 1;
+    const fx = (goal.x - at.x) / dist, fz = (goal.z - at.z) / dist;
+    const rise = goal.y - at.y;
     let gap = false, wall = false;
-    for (let d = 2; d <= Math.min(12, best); d += 1) {
+    for (let d = 2; d <= Math.min(12, dist); d += 1) {
       const x = at.x + fx * d, z = at.z + fz * d;
       const gy = w.surfaceY(x, z, at.y + d * 1.2 + 2);
       if (gy < at.y - 3) gap = true;
       if (d <= 5 && w.sdf(x, at.y + 1.2, z) < 0 && gy > at.y + d * 1.1) wall = true;
     }
-    const tool = rise > 3 ? 'Stairs' : gap ? 'Bridge' : wall ? 'Tunnel' : 'Stairs';
-    const others = grp.filter((p) => !p.stuck && !p.stray).length;
-    const who = stuck.length === 1 && others > 0
-      ? `${lead.name} is stuck on their own${touch ? ' (tap the ? marker to find them)' : ''}.`
-      : stuck.length === 1 ? `${lead.name} can't find a way.` : 'The pilgrims can\'t find a way.';
+    const tool = rise > 3 ? 'Stairs' : gap ? 'Bridge' : wall ? 'Tunnel' : rise > 1.5 ? 'Stairs' : 'Bridge';
+    const names = stuck.length === 1 ? lead.name : stuck.length === 2 ? `${stuck[0].name} and ${stuck[1].name}` : `${stuck.length} pilgrims`;
+    const find = touch ? ' (tap a ? marker to find them)' : '';
+    const who = free.length ? `${names} ${stuck.length === 1 ? 'is' : 'are'} cut off from the others${find}.` : stuck.length === 1 ? `${lead.name} can't find a way.` : 'The pilgrims can\'t find a way.';
+    const there = free.length ? 'the others' : 'the beacon';
     const how = tool === 'Stairs'
       ? (touch
-        ? `The beacon is ${Math.round(rise)} m above them. Pick Stairs, tap the ground at their feet, then tap higher ground toward it, and ✓. Long climbs take two flights.`
-        : `The beacon is ${Math.round(rise)} m above them. Press 7 (Stairs) and drag from their feet up toward it. Long climbs take two flights.`)
+        ? `${free.length ? 'The others are' : 'The beacon is'} ${Math.max(1, Math.round(rise))} m above. Pick Stairs, tap the ground at their feet, then tap higher ground toward ${there}, and ✓.${rise > 30 ? ' Long climbs take two flights.' : ''}`
+        : `${free.length ? 'The others are' : 'The beacon is'} ${Math.max(1, Math.round(rise))} m above. Press 7 (Stairs) and drag from their feet up toward ${there}.${rise > 30 ? ' Long climbs take two flights.' : ''}`)
       : tool === 'Bridge'
-        ? (touch ? 'A gap is in the way. Pick Bridge, tap the ground at their feet, then the far side, and ✓.' : 'A gap is in the way. Press 3 (Bridge) and drag from their feet across to the far side.')
-        : (touch ? 'Rock is in the way. Pick Tunnel, tap the rock in front of them, then the far side, and ✓.' : 'Rock is in the way. Press 5 (Tunnel) and drag from their feet through the rock.');
+        ? (touch ? `A gap is in the way. Pick Bridge, tap the ground at their feet, then the far side toward ${there}, and ✓.` : `A gap is in the way. Press 3 (Bridge) and drag from their feet across toward ${there}.`)
+        : (touch ? `Rock is in the way. Pick Tunnel, tap the rock in front of them, then the far side toward ${there}, and ✓.` : `Rock is in the way. Press 5 (Tunnel) and drag from their feet through the rock toward ${there}.`);
     this.game.events.emit('tip', { key: `way:${b.index}:${this.wayHints}`, text: `${who} ${how}` });
   }
 
