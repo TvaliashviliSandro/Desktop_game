@@ -8,6 +8,7 @@ import { el, setText } from './dom';
 const HINT_TIME = 9;
 const TIP_INFO: Record<string, [string, string]> = {
   stuck: ['Lost the way', 'tip_stuck'],
+  way: ['Make them a way', 'tip_stuck'],
   refuse: ['They won’t walk into the Hush', 'tip_refuse'],
   surge: ['A Hush surge', 'tip_refuse'],
   halt: ['The pilgrims are waiting', 'tip_lit'],
@@ -114,7 +115,7 @@ export class TipCard {
   }
 
   private show(key: string, text: string): void {
-    const info = TIP_INFO[key] ?? ['A thought', 'tip'];
+    const info = TIP_INFO[key] ?? TIP_INFO[key.split(':')[0]] ?? ['A thought', 'tip'];
     setText(this.title, info[0]);
     this.art.innerHTML = svg(at(0, 0, 100, tipArt(info[1])));
     this.body.innerHTML = rich(text, this.touch);

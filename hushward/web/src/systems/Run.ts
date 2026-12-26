@@ -82,6 +82,10 @@ export class Run implements System {
   private singT = -1;
   private shadeT = 45;
   private tipT = 0;
+  /** game seconds someone has been stuck on this leg, and how many "make them a way" hints this leg had */
+  private stuckT = 0;
+  private wayHints = 0;
+  private wayLeg = -1;
   private tipsShown = new Set<string>();
   private loaded: RunSave | null = null;
   /** after a Continue applied before the saved place had streamed in: lift/drop the group onto the live ground */
@@ -616,22 +620,61 @@ export class Run implements System {
   private checkTips(grp: PilgrimLike[]): void {
     const touch = isTouchDevice();
     for (const p of grp) {
-      if (!p.stuck) continue;
-      if (p.refusing)
-        this.tip('refuse', touch
-          ? 'Their only way leads down into the Hush, so they refuse it. Use Raise to build higher ground, or Bridge over the low part.'
-          : 'Their only way leads down into the Hush, so they refuse it.  Press 2 (Raise) to build higher ground, or Bridge over the low part.');
-      else
-        this.tip('stuck', touch
-          ? 'A pilgrim can\'t find a way. Pick Tunnel and drag through the rock toward the beacon, or Bridge and drag across a gap.'
-          : 'A pilgrim can\'t find a way.  Press 5 (Tunnel) and drag through the rock toward the beacon, or 3 (Bridge) and drag across a gap.');
+      if (!p.stuck || !p.refusing) continue;
+      this.tip('refuse', touch
+        ? 'Their only way leads down into the Hush, so they refuse it. Use Raise to build higher ground, or Bridge over the low part.'
+        : 'Their only way leads down into the Hush, so they refuse it.  Press 2 (Raise) to build higher ground, or Bridge over the low part.');
     }
+    this.wayHint(grp, touch);
     if (this.game.economy.echo < 8) this.tip('echo', 'Out of Echo.  It slowly returns on its own, and each pilgrim who reaches a beacon gives some back.');
     if (this.beaconsLit === 1) this.tip('lit', 'A beacon is lit: the Hush draws back a little.  Shades won\'t come near a lit beacon.');
     if (this.sys.shades.count() > 0)
       this.tip('shade', touch
         ? 'A shade is climbing toward the lanterns. Pick Carve and hold right under it to throw it off, or roll a boulder onto it.'
         : 'A shade is climbing toward the lanterns.  Press 1 (Carve) and click right under it to throw it off, or roll a boulder onto it.');
+  }
+
+  /** Stuck for a while: say what to build, where, and how (every leg, again if it lasts). The PC game's
+   *  one-time "stuck" tip named Tunnel and Bridge only, while most later beacons stand on a step above the
+   *  group, which only Stairs climbs; on a phone the player also needs the taps spelled out. */
+  private wayHint(grp: PilgrimLike[], touch: boolean): void {
+    const b = this.current;
+    if (!b || b.lit || this.halted || this.singT >= 0) { this.stuckT = 0; return; }
+    if (this.wayLeg !== b.index) { this.wayLeg = b.index; this.wayHints = 0; this.stuckT = 0; }
+    const stuck = grp.filter((p) => p.stuck && !p.refusing && !p.stray);
+    if (!stuck.length) { this.stuckT = Math.max(0, this.stuckT - 0.5); return; }
+    this.stuckT += 0.25;
+    if (this.stuckT < 9 + this.wayHints * 45 || this.wayHints >= 3) return;
+    this.wayHints++;
+    // the stuck pilgrim nearest the beacon, and the ground between them and it
+    let lead = stuck[0], best = Infinity;
+    for (const p of stuck) {
+      const d = Math.hypot(p.position.x - b.position.x, p.position.z - b.position.z);
+      if (d < best) { best = d; lead = p; }
+    }
+    const w = this.game.world, at = lead.position;
+    const fx = (b.position.x - at.x) / (best || 1), fz = (b.position.z - at.z) / (best || 1);
+    const rise = b.position.y - at.y;
+    let gap = false, wall = false;
+    for (let d = 2; d <= Math.min(12, best); d += 1) {
+      const x = at.x + fx * d, z = at.z + fz * d;
+      const gy = w.surfaceY(x, z, at.y + d * 1.2 + 2);
+      if (gy < at.y - 3) gap = true;
+      if (d <= 5 && w.sdf(x, at.y + 1.2, z) < 0 && gy > at.y + d * 1.1) wall = true;
+    }
+    const tool = rise > 3 ? 'Stairs' : gap ? 'Bridge' : wall ? 'Tunnel' : 'Stairs';
+    const others = grp.filter((p) => !p.stuck && !p.stray).length;
+    const who = stuck.length === 1 && others > 0
+      ? `${lead.name} is stuck on their own${touch ? ' (tap the ? marker to find them)' : ''}.`
+      : stuck.length === 1 ? `${lead.name} can't find a way.` : 'The pilgrims can\'t find a way.';
+    const how = tool === 'Stairs'
+      ? (touch
+        ? `The beacon is ${Math.round(rise)} m above them. Pick Stairs, tap the ground at their feet, then tap higher ground toward it, and ✓. Long climbs take two flights.`
+        : `The beacon is ${Math.round(rise)} m above them. Press 7 (Stairs) and drag from their feet up toward it. Long climbs take two flights.`)
+      : tool === 'Bridge'
+        ? (touch ? 'A gap is in the way. Pick Bridge, tap the ground at their feet, then the far side, and ✓.' : 'A gap is in the way. Press 3 (Bridge) and drag from their feet across to the far side.')
+        : (touch ? 'Rock is in the way. Pick Tunnel, tap the rock in front of them, then the far side, and ✓.' : 'Rock is in the way. Press 5 (Tunnel) and drag from their feet through the rock.');
+    this.game.events.emit('tip', { key: `way:${b.index}:${this.wayHints}`, text: `${who} ${how}` });
   }
 
   /** hud.tip: each key once per run */
@@ -684,6 +727,7 @@ export class Run implements System {
       this.sys.shades.throwOff(hit, tools.radius + 1.5);
     }
     if (tools.tool === ToolId.RAISE) this.sys.dangers.onRaise(tools.hit?.point ?? c, tools.radius);
+    else if (tools.tool === ToolId.STAIRS || tools.tool === ToolId.BRIDGE) this.sys.dangers.onBuilt(box);
     this.sys.boulders.onEdit(c, radius);
     if (this.ready && !this.started && !this.gameOver) this.begin();
   }
