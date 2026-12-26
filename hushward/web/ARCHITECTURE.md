@@ -174,7 +174,12 @@ the affected chunks re-mesh in workers a frame or two later.
 Targets `focus, yaw, pitch, distance`; smoothed `focusS, yawS, pitchS, distS` (same easing rates as
 spirit.gd). `following` + `followTarget()` (one pilgrim) or `groupCentroid()` (the group): gameplay sets these
 callbacks. `panPixels`, `panWorld`, `orbit`, `zoom`, `tilt`, `twist`, `moveInput/lift/turn` (keyboard),
-`snap()`. The focus never enters rock; the camera arm stops short of rock (SDF sweep, 0.6 m probe).
+`snap()`. The focus never enters rock; the camera arm stops short of rock (SDF sweep, 1 m probe, from the
+pivot now and from where the pan / glide / height is heading). Focus x/z and height, arm length, tilt and
+the collision offset are critically damped springs (`damp()`; no first-frame kick), the focus acceleration is
+capped (long glides ease in). A camera grazing rock slides out along the SDF gradient (eased offset, hard
+0.3 m floor). `rig.obstacles` (Run sets it to the beacons: `camRadius`, `camHeight`) are props the camera
+keeps out of like rock (not the one being looked at).
 
 ### Input (input/Input.ts)
 - Touch is phone-first (`input/Input.ts`): every finger delta is collected per frame and low-pass filtered (45 ms),
@@ -187,9 +192,10 @@ callbacks. `panPixels`, `panWorld`, `orbit`, `zoom`, `tilt`, `twist`, `moveInput
   both fingers up/down = tilt. A second finger cancels the stroke and refunds it; after a multi-finger gesture
   nothing happens until every finger is up (no jump when one lifts). Idle 8 s (Move) / 15 s (a tool) after
   panning away → the camera eases back to the group (also the ◎ button and double-tap).
-- Camera on touch (`rig.hugGround`): the focus height follows the low-passed ground (no per-frame snapping); a hill
-  or ridge behind the camera tilts the view up over it (eased) instead of pulling the arm through it; the spring
-  arm eases in and out and is only clamped hard when the camera itself would touch rock.
+- Camera on touch (`rig.hugGround`, on from the start on a touch device): the focus height follows the ground
+  ahead (no per-frame snapping); a hill or cliff behind the camera, or coming up along the pan, tilts the view up
+  over it (target tilt ramps in rad/s, relaxes only once a view 0.25 rad lower is clear: no cycling); the arm
+  pulls in only over the last part of the tilt. qa `cliff` section: the fast cliff drag on several seeds.
   `node scripts/camera-feel.mjs` replays long noisy touch sequences and reports per-frame jumps / reversals.
 - Desktop: left = tool (Move mode: pan), right-drag orbit, middle-drag pan, wheel zoom, WASD/arrows, Q/E,
   Shift/PgUp up, Ctrl/PgDn down (not with Ctrl+Z), 1-8 tools, [ ] brush, F follow, M Move mode, Ctrl+Z undo.

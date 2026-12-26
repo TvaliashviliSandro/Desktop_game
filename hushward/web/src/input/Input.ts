@@ -20,6 +20,7 @@ import type { CameraRig } from '../camera/CameraRig';
 import type { EventBus } from '../core/EventBus';
 import { isBrush, ToolId, type Tools } from '../game/Tools';
 import type { World } from '../world/World';
+import { isTouchDevice } from '../core/Quality';
 
 /** when the input happened (not when it was handled) */
 const evTime = (e: Event): number => (e.timeStamp > 0 && e.timeStamp <= performance.now() + 1 ? e.timeStamp : performance.now());
@@ -76,6 +77,8 @@ export class Input {
     private world: World,
     private events: EventBus,
   ) {
+    // a touch device plays with the touch camera from the start (not only after the first touch)
+    if (isTouchDevice()) this.rig.hugGround = true;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     canvas.addEventListener('pointermove', (e) => this.move(e));

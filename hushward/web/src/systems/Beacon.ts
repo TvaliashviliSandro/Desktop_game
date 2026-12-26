@@ -200,6 +200,14 @@ export class Beacon {
     return this.lit;
   }
 
+  /** the camera keeps out of the cairn (CameraRig obstacle: a tapering stack up to the brazier) */
+  get camRadius(): number {
+    return 1.4 * this.object.scale.x;
+  }
+  get camHeight(): number {
+    return (this.fireY + 0.5) * this.object.scale.y;
+  }
+
   /** world position of the fire */
   fireWorld(out: THREE.Vector3): THREE.Vector3 {
     return out.copy(this.position).setY(this.position.y + this.fireY * this.object.scale.y);

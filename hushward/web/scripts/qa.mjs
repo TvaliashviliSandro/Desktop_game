@@ -358,6 +358,41 @@ async function camera() {
   await h.shot('camera_cliffs');
   check('dragging over ridges/cliff edges stays smooth, never in rock', feel2.maxSpike60 < 0.5 && feel2.minSdf > 0 && feel2.reversals <= 3, feel2);
   await steepDrag(h, W, H);
+  // orbit up close beside a beacon at a low tilt: the cairn never sits between the camera and the view's
+  // centre (nor around the camera): it is a camera obstacle, like rock
+  const cairn = await h.ev(async () => {
+    const g = window.hush, b = g.beacons?.current;
+    if (!b) return null;
+    const r = g.rig;
+    // focus 4 m beside the cairn: for part of the orbit the arm runs straight through it
+    r.stopFollowing(); r.focus.copy(b.position).add({ x: 4, y: 0, z: 0 }); r.distance = 10; r.pitch = -0.2;
+    await new Promise((res) => setTimeout(res, 2500));
+    let minGap = 99;
+    const t0 = performance.now(), y0 = r.yaw;
+    await new Promise((res) => {
+      const f = () => {
+        const t = (performance.now() - t0) / 1000;
+        r.yaw = y0 + t * 1.1; // one full turn in ~6 s, whatever the frame rate
+        const c = r.camera.position, q = r.pivot, p = b.position;
+        for (let i = 0; i <= 24; i++) {
+          const k = i / 24, x = c.x + (q.x - c.x) * k, y = c.y + (q.y - c.y) * k, z = c.z + (q.z - c.z) * k;
+          if (y < p.y || y > p.y + b.camHeight) continue;
+          minGap = Math.min(minGap, Math.hypot(x - p.x, z - p.z) - b.camRadius * (1 - 0.5 * (y - p.y) / b.camHeight));
+        }
+        if (t < 6) requestAnimationFrame(f); else res();
+      };
+      requestAnimationFrame(f);
+    });
+    return { minGap: +minGap.toFixed(2) };
+  });
+  check('orbiting beside a beacon: the cairn never blocks the view or swallows the camera', cairn && cairn.minGap > 0, cairn);
+  // a view at rest settles and stays still (the tilt over a hill behind used to cycle up and down)
+  await h.ev(() => { const g = window.hush, b = g.beacons?.current, r = g.rig; if (!b) return; r.stopFollowing(); r.focus.copy(b.position); r.distance = 16; r.pitch = -0.4; });
+  await sleep(5000);
+  await camStart(h);
+  await sleep(3000);
+  const still = await camStop(h);
+  check('a view at rest stays still (no tilt cycling)', still.maxMove60 < 0.03, { maxMove60: still.maxMove60, frames: still.frames });
   // far away, then ◎: the flight back to the group never goes through the mountain
   await h.ev(() => { const r = window.hush.rig, c = window.hush.state.centroid(); r.stopFollowing(); r.focus.set(c.x + 70, c.y, c.z - 70); r.distance = 20; });
   await sleep(3000);

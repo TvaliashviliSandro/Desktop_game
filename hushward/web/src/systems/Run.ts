@@ -156,6 +156,7 @@ export class Run implements System {
     }
     this.spawn.y = g.world.surfaceY(this.spawn.x, this.spawn.z, this.loaded ? this.spawn.y + 30 : NaN);
     if (!g.rig.groupCentroid) g.rig.groupCentroid = () => this.centroid();
+    g.rig.obstacles = () => this.list; // the camera never goes into a cairn
     if (this.loaded) this.applyRestore(this.loaded);
     else {
       this.sys.hush.setLevel(g.spawn.y - 26);
