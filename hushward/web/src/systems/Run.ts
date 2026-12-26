@@ -46,6 +46,8 @@ const vec = (a: number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
 interface PendingBeacon {
   from: THREE.Vector3; cands: { p: THREE.Vector3; score: number }[]; best: THREE.Vector3; t0: number; then: () => void;
   job?: Generator<void, THREE.Vector3 | null>; waited?: number; chooseMs?: number; worstStepMs?: number;
+  /** the chosen site (null: none reachable) and the frame it was chosen on */
+  pick?: THREE.Vector3 | null; pickFrame?: number;
 }
 interface BeaconNav {
   path(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3[], reach: number): { reachable: boolean }; coverComplete(): boolean;
@@ -270,6 +272,12 @@ export class Run implements System {
   private pollBeacon(): void {
     const pb = this.pendingBeacon;
     if (!pb) return;
+    const frame = this.game.renderer.renderer.info.render.frame;
+    if (pb.pick !== undefined) {
+      // chosen: build it on a later frame than the last search (each was ~15-30 ms of a frame's work)
+      if (frame !== pb.pickFrame) this.placePending(pb, pb.pick);
+      return;
+    }
     if (!pb.job) {
       const nav = navOf(this.game) as unknown as BeaconNav;
       const waited = performance.now() - pb.t0;
@@ -284,7 +292,11 @@ export class Run implements System {
     pb.chooseMs = (pb.chooseMs ?? 0) + stepMs;
     pb.worstStepMs = Math.max(pb.worstStepMs ?? 0, stepMs);
     if (!r.done) return;
-    const pick = r.value;
+    pb.pick = r.value;
+    pb.pickFrame = frame;
+  }
+
+  private placePending(pb: PendingBeacon, pick: THREE.Vector3 | null): void {
     const ps = pilgrimsOf(this.game) as unknown as { extraCover?: THREE.Vector3[] } | undefined;
     if (ps?.extraCover) ps.extraCover.length = 0;
     this.pendingBeacon = null;

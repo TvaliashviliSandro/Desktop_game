@@ -264,6 +264,15 @@ export class PilgrimRenderer {
     return 'idle';
   }
 
+  /** Build a pilgrim's body ahead of its first frame (no-op before the model has loaded). */
+  prepare(p: Pilgrim): void {
+    if (!this.assets) return;
+    const b = this.bodies.get(p.id);
+    if (b && b.p === p) return;
+    if (b) this.dispose(b);
+    this.bodies.set(p.id, this.create(p));
+  }
+
   /** Pose and draw every pilgrim (alpha interpolates between fixed steps). Also fills p.lanternPos. */
   update(pilgrims: Pilgrim[], alpha: number, time: number): void {
     this.glows.begin();

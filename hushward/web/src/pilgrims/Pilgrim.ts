@@ -216,7 +216,9 @@ export class Pilgrim {
     this.target.copy(pos).addScaledVector(this.targetOffset, beacon ? 1 : 0.6);
     this.hasTarget = true;
     if (this.state === PState.WAIT || this.state === PState.SING || this.state === PState.STUCK) this.state = PState.WALK;
-    this.repathT = 0;
+    // staggered (≤ 0.3 s of game time): a new beacon retargets the whole group at once, and six path
+    // searches in one step were a third of the frame it was placed in
+    this.repathT = Math.min(this.repathT, (this.id % 6) * 0.06);
   }
 
   flatDistanceToTarget(): number {

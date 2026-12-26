@@ -192,6 +192,9 @@ export class Pilgrims implements System {
     const lc = new THREE.Color().setRGB(p.lantern[0], p.lantern[1], p.lantern[2], THREE.SRGBColorSpace);
     this.per.set(p.id, { name, marker, light: { position: p.lanternPos, color: lc, energy: 0, range: p.role === Role.LAMPBEARER ? 15 : 9, priority: p.role === Role.LAMPBEARER ? 2 : 1 } });
     if (this.goal && this.started && !p.stray) this.guides.retarget();
+    // its body now: the start group spawns behind the loading screen (six bodies built on the first frame
+    // after it were a 55 ms frame on the throttled phone profile, as the title appeared)
+    this.renderer.prepare(p);
     return p;
   }
 
