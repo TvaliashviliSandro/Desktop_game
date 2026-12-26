@@ -382,6 +382,12 @@ export class Tools {
   /** A glowing ribbon showing where the bridge / tunnel / stairs will go, plus length and cost. */
   private showPreview(a: THREE.Vector3, b: THREE.Vector3): void {
     const c = TOOL_COLORS[this.tool];
+    // the ribbon shows what will be built: Stairs and Tunnel stop where they get too steep
+    let end = b;
+    if (this.tool === ToolId.STAIRS) { const e = TerrainEditor.stairsEnd(a, b); if (e) end = new THREE.Vector3(e.x, e.y, e.z); }
+    if (this.tool === ToolId.TUNNEL) { const e = TerrainEditor.tunnelEnd(a, b); if (e) end = new THREE.Vector3(e.x, e.y, e.z); }
+    const tip = b;
+    b = end;
     let side = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(1.2);
     if (side.lengthSq() < 1e-6) side = new THREE.Vector3(1.2, 0, 0);
     for (let i = 0; i <= 24; i++) {
@@ -401,13 +407,13 @@ export class Tools {
     g.attributes.position.needsUpdate = true;
     g.attributes.color.needsUpdate = true;
     this.preview.visible = true;
-    let end = b;
-    if (this.tool === ToolId.STAIRS) { const e = TerrainEditor.stairsEnd(a, b); if (e) end = new THREE.Vector3(e.x, e.y, e.z); }
-    if (this.tool === ToolId.TUNNEL) { const e = TerrainEditor.tunnelEnd(a, b); if (e) end = new THREE.Vector3(e.x, e.y, e.z); }
     const length = a.distanceTo(end);
     const cost = length * TOOL_COST[this.tool];
     const ok = this.economy.echo >= cost;
-    this.label.text = `${Math.round(length)} m  ·  ${Math.ceil(cost)} Echo${ok ? '' : '  (not enough)'}`;
+    // too steep: the flight (or tunnel) ends short of the tapped point; say so, the next one starts there
+    const short = Math.abs(tip.y - end.y);
+    const steep = short > 1.5 ? `  ·  too steep: ends ${Math.round(short)} m ${end.y < tip.y ? 'lower' : 'higher'}` : '';
+    this.label.text = `${Math.round(length)} m  ·  ${Math.ceil(cost)} Echo${ok ? '' : '  (not enough)'}${steep}`;
     this.label.color = ok ? '#' + c.clone().lerp(new THREE.Color(1, 1, 1), 0.2).getHexString(THREE.SRGBColorSpace) : '#ff6659';
     this.label.pos.copy(b).y += 2.2;
     this.label.visible = true;

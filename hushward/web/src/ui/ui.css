@@ -468,6 +468,7 @@ kbd, .keys kbd {
   visibility: hidden;
   transition: opacity 0.5s, transform 0.6s cubic-bezier(.2, .8, .3, 1), visibility 0s 0.6s;
   pointer-events: none !important;
+  z-index: 4; /* above the pilgrims' ? marks and name tags (their layer comes later in #ui) */
 }
 .tipcard.show { opacity: 1; transform: none; visibility: visible; transition: opacity 0.5s, transform 0.6s cubic-bezier(.2, .8, .3, 1); }
 .tipin { display: flex; gap: calc(18 * var(--k)); padding: calc(18 * var(--k)) calc(18 * var(--k)) 6px; }
