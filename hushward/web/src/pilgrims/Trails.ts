@@ -93,14 +93,23 @@ export class Trails {
   }
 }
 
-/** Move a SIZE×SIZE map so that new[x, y] = old[x + sx, y + sz] (zero outside). */
+/** Move a SIZE×SIZE map so that new[x, y] = old[x + sx, y + sz] (zero outside). In place, row by row
+ *  (copyWithin, no 1 MB copy of the whole map to collect afterwards). */
 function shift(a: Float32Array | Uint8Array, sx: number, sz: number): void {
-  const old = a.slice();
-  a.fill(0);
-  if (Math.abs(sx) >= SIZE || Math.abs(sz) >= SIZE) return;
-  const x0 = Math.max(0, -sx), x1 = Math.min(SIZE, SIZE - sx);
-  for (let y = Math.max(0, -sz); y < Math.min(SIZE, SIZE - sz); y++) {
-    const src = (y + sz) * SIZE;
-    a.set(old.subarray(src + x0 + sx, src + x1 + sx), y * SIZE + x0);
+  if (Math.abs(sx) >= SIZE || Math.abs(sz) >= SIZE) {
+    a.fill(0);
+    return;
   }
+  const x0 = Math.max(0, -sx), x1 = Math.min(SIZE, SIZE - sx);
+  const y0 = Math.max(0, -sz), y1 = Math.min(SIZE, SIZE - sz);
+  // rows move toward lower y when sz > 0: walk them in the direction that never reads an overwritten row
+  for (let i = 0; i < y1 - y0; i++) {
+    const y = sz > 0 ? y0 + i : y1 - 1 - i;
+    const dst = y * SIZE, src = (y + sz) * SIZE;
+    a.copyWithin(dst + x0, src + x0 + sx, src + x1 + sx);
+    if (x0 > 0) a.fill(0, dst, dst + x0);
+    if (x1 < SIZE) a.fill(0, dst + x1, dst + SIZE);
+  }
+  if (y0 > 0) a.fill(0, 0, y0 * SIZE);
+  if (y1 < SIZE) a.fill(0, y1 * SIZE, SIZE * SIZE);
 }

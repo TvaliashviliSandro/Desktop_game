@@ -136,13 +136,14 @@ const worst = sorted.slice(0, 8).map((f) => ({ t: +((f.t - tStart) / 1000).toFix
 const worstCpu = cpuSorted.slice(0, 8).map((f) => ({ t: +((f.t - tStart) / 1000).toFixed(2), cpu: f.cpu, js: +f.js.toFixed(1), events: near(f.t), prof: topIn(f.t - 2, f.t + f.js + 2) }));
 const cpu = frames.map((f) => f.cpu);
 const bigLt = [...lt].sort((a, b) => b.d - a.d).slice(0, 8).map((l) => ({ t: +((l.t - tStart) / 1000).toFixed(2), d: Math.round(l.d), events: near(l.t), prof: topIn(l.t, l.t + l.d, 6) }));
+const overall = topIn(-Infinity, Infinity, 25);
 const res = {
   seed, throttle, speed, lit: data.lit, alive: data.alive, frames: frames.length,
   js: { avg: +avg.toFixed(2), over16: js.filter((v) => v > 16.7).length, over33: js.filter((v) => v > 33).length, over50: js.filter((v) => v > 50).length },
   cpu: { avg: +(cpu.reduce((a, b) => a + b, 0) / Math.max(1, cpu.length)).toFixed(2), over8: cpu.filter((v) => v > 8).length, over16: cpu.filter((v) => v > 16).length, over33: cpu.filter((v) => v > 33).length, max: Math.max(0, ...cpu) },
   longTasks: { n: lt.length, over50: lt.filter((l) => l.d > 50).length, over100: lt.filter((l) => l.d > 100).length },
   heap, events: ev.map((e) => `${((e.t - tStart) / 1000).toFixed(1)} ${e.type}${e.i !== undefined ? ' ' + e.i : ''}`),
-  worst, worstCpu, bigLt, errors: errors.slice(0, 8), infos,
+  overall: { samples: overall.samples, self: overall.self, incl: overall.incl }, worst, worstCpu, bigLt, errors: errors.slice(0, 8), infos,
 };
 writeFileSync(`${out}/probe_${seed}.json`, JSON.stringify(res, null, 1));
 console.log(JSON.stringify({ ...res, worst: res.worst.map((w) => ({ ...w, prof: { self: w.prof.self.slice(0, 6), incl: w.prof.incl.slice(0, 10) } })) }, null, 1));

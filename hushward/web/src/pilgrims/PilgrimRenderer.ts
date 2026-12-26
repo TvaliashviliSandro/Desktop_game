@@ -175,6 +175,11 @@ export class PilgrimRenderer {
     let mesh: THREE.SkinnedMesh | null = null;
     group.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh; });
     const sm = mesh as unknown as THREE.SkinnedMesh;
+    // three sorts objects by their bounding sphere and computes a skinned mesh's by skinning every vertex on
+    // the CPU the first time it draws (a stray joining mid-game): the bind-pose sphere, grown, is enough
+    if (!sm.geometry.boundingSphere) sm.geometry.computeBoundingSphere();
+    sm.boundingSphere = sm.geometry.boundingSphere!.clone();
+    sm.boundingSphere.radius *= 1.3;
     const look = LOOKS[p.look % LOOKS.length];
     const u = newUniforms();
     u.uRobe.value.copy(srgb(look[0]));
