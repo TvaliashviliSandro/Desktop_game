@@ -664,25 +664,29 @@ export class Run implements System {
     const dist = Math.hypot(goal.x - at.x, goal.z - at.z) || 1;
     const fx = (goal.x - at.x) / dist, fz = (goal.z - at.z) / dist;
     const rise = goal.y - at.y;
-    let gap = false, wall = false;
-    for (let d = 2; d <= Math.min(12, dist); d += 1) {
+    // the ground between them and where they should go: a ridge above both ends wants a tunnel (if it can
+    // climb that much: 28°), a dip below both ends a bridge, else a climb wants stairs
+    let peak = -Infinity, dip = Infinity;
+    for (let d = 1.5; d < dist - 1; d += 1) {
       const x = at.x + fx * d, z = at.z + fz * d;
-      const gy = w.surfaceY(x, z, at.y + d * 1.2 + 2);
-      if (gy < at.y - 3) gap = true;
-      if (d <= 5 && w.sdf(x, at.y + 1.2, z) < 0 && gy > at.y + d * 1.1) wall = true;
+      const line = at.y + rise * (d / dist);
+      const gy = w.surfaceY(x, z, Math.max(at.y, goal.y) + 40) - line;
+      if (gy > peak) peak = gy;
+      if (gy < dip) dip = gy;
     }
-    const tool = rise > 3 ? 'Stairs' : gap ? 'Bridge' : wall ? 'Tunnel' : rise > 1.5 ? 'Stairs' : 'Bridge';
+    const ridge = peak > 5, gap = dip < -3;
+    const tool = ridge && Math.abs(rise) <= dist * 0.5 ? 'Tunnel' : rise > 1.5 ? 'Stairs' : gap ? 'Bridge' : ridge ? 'Tunnel' : 'Bridge';
     const names = stuck.length === 1 ? lead.name : stuck.length === 2 ? `${stuck[0].name} and ${stuck[1].name}` : `${stuck.length} pilgrims`;
     const find = touch ? ' (tap a ? marker to find them)' : '';
     const who = free.length ? `${names} ${stuck.length === 1 ? 'is' : 'are'} cut off from the others${find}.` : stuck.length === 1 ? `${lead.name} can't find a way.` : 'The pilgrims can\'t find a way.';
     const there = free.length ? 'the others' : 'the beacon';
     const how = tool === 'Stairs'
       ? (touch
-        ? `${free.length ? 'The others are' : 'The beacon is'} ${Math.max(1, Math.round(rise))} m above. Pick Stairs, tap the ground at their feet, then tap higher ground toward ${there}, and ✓.${rise > 30 ? ' Long climbs take two flights.' : ''}`
-        : `${free.length ? 'The others are' : 'The beacon is'} ${Math.max(1, Math.round(rise))} m above. Press 7 (Stairs) and drag from their feet up toward ${there}.${rise > 30 ? ' Long climbs take two flights.' : ''}`)
+        ? `${free.length ? 'The others are' : 'The beacon is'} ${Math.max(1, Math.round(rise))} m above. Pick Stairs, tap the ground at their feet, then ${free.length ? 'the ground where the others are' : 'the beacon (tap its marker to look)'}, and ✓.${rise > 30 ? ' Too steep for one flight? Build a second from where it ends.' : ''}`
+        : `${free.length ? 'The others are' : 'The beacon is'} ${Math.max(1, Math.round(rise))} m above. Press 7 (Stairs) and drag from their feet up to ${there}.${rise > 30 ? ' Too steep for one flight? Build a second from where it ends.' : ''}`)
       : tool === 'Bridge'
         ? (touch ? `A gap is in the way. Pick Bridge, tap the ground at their feet, then the far side toward ${there}, and ✓.` : `A gap is in the way. Press 3 (Bridge) and drag from their feet across toward ${there}.`)
-        : (touch ? `Rock is in the way. Pick Tunnel, tap the rock in front of them, then the far side toward ${there}, and ✓.` : `Rock is in the way. Press 5 (Tunnel) and drag from their feet through the rock toward ${there}.`);
+        : (touch ? `A ridge is in the way. Pick Tunnel, tap the ground at their feet, then ${free.length ? 'the others' : 'the beacon'} (tap its marker to look), and ✓.` : `A ridge is in the way. Press 5 (Tunnel) and drag from their feet through the rock to ${there}.`);
     this.game.events.emit('tip', { key: `way:${b.index}:${this.wayHints}`, text: `${who} ${how}` });
   }
 
