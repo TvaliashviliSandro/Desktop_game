@@ -354,6 +354,22 @@ async function camera() {
   const feel2 = await camStop(h);
   await h.shot('camera_cliffs');
   check('dragging over ridges/cliff edges stays smooth, never in rock', feel2.maxSpike60 < 0.5 && feel2.minSdf > 0 && feel2.reversals <= 3, feel2);
+  await steepDrag(h, W, H);
+  // far away, then ◎: the flight back to the group never goes through the mountain
+  await h.ev(() => { const r = window.hush.rig, c = window.hush.state.centroid(); r.stopFollowing(); r.focus.set(c.x + 70, c.y, c.z - 70); r.distance = 20; });
+  await sleep(3000);
+  await camStart(h);
+  await h.press('.phone .pbtn.recenter.show');
+  await sleep(5000);
+  const feel4 = await camStop(h);
+  check('recentre from far away: the camera rides over the terrain, never through it', feel4.minSdf > 0 && (await rig()).following, feel4);
+  check('no console errors', !h.errors.length, h.errors.slice(0, 3));
+  await h.close();
+}
+
+
+/** the steepest place near the group: drag the camera along it with one finger (cliff snap check) */
+async function steepDrag(h, W, H, label = '') {
   // the steepest place near the group: fly the camera along it with one finger
   const steep = await h.ev(() => {
     const g = window.hush, c = g.state.centroid();
@@ -380,19 +396,22 @@ async function camera() {
   await sleep(1200);
   const feel3 = await camStop(h);
   await h.shot('camera_steep');
-  check('dragging over the steepest edge nearby: smooth, never in rock', feel3.maxSpike60 < 0.5 && feel3.minSdf > 0 && feel3.reversals <= 3, { steep, ...feel3 });
-  // far away, then ◎: the flight back to the group never goes through the mountain
-  await h.ev(() => { const r = window.hush.rig, c = window.hush.state.centroid(); r.stopFollowing(); r.focus.set(c.x + 70, c.y, c.z - 70); r.distance = 20; });
-  await sleep(3000);
-  await camStart(h);
-  await h.press('.phone .pbtn.recenter.show');
-  await sleep(5000);
-  const feel4 = await camStop(h);
-  check('recentre from far away: the camera rides over the terrain, never through it', feel4.minSdf > 0 && (await rig()).following, feel4);
-  check('no console errors', !h.errors.length, h.errors.slice(0, 3));
-  await h.close();
+  check('dragging over the steepest edge nearby' + label + ': smooth, never in rock', feel3.maxSpike60 < 0.5 && feel3.minSdf > 0 && feel3.reversals <= 3, { steep, ...feel3 });
+  return feel3;
 }
 
+// quick: only the cliff drag, on several seeds (SEEDS=a,b,c)
+async function cliff() {
+  section = 'cliff';
+  for (const seed of (process.env.SEEDS || '20261220').split(',')) {
+    const h = await open('phone', 'autostart&seed=' + seed);
+    await h.ready();
+    await h.ev(() => window.hush.tools.setMoveMode(true));
+    await sleep(2500);
+    await steepDrag(h, 915, 412, ' (seed ' + seed + ')');
+    await h.close();
+  }
+}
 // =====================================================================================================
 // 3. every tool on the phone
 async function tools() {
@@ -1249,7 +1268,7 @@ async function scenario() {
   if (!lines.length) check('pilgrims-scenario ran', false, out.slice(-300));
 }
 
-const SECTIONS = { scenario, boot, camera, tools, wizards, beacons, dangers, lose, save, pause, audio, layout, perf, desktop };
+const SECTIONS = { cliff, scenario, boot, camera, tools, wizards, beacons, dangers, lose, save, pause, audio, layout, perf, desktop };
 for (const s of want) {
   const t = Date.now();
   for (const k of Object.keys(results)) if (k.startsWith(s + ':')) delete results[k];
