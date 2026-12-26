@@ -8,6 +8,10 @@
 import { CHUNK } from './constants';
 import type { VoxelStore } from './VoxelStore';
 
+/** steepest stairs (rise per metre) and half the distance between the two tread capsules */
+const STAIRS_SLOPE = 1.0;
+const STAIRS_HALF = 0.5;
+
 export type EditMode = 'add' | 'remove' | 'set';
 export interface Vec3 { x: number; y: number; z: number }
 export interface EditBox { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
@@ -176,30 +180,42 @@ export class TerrainEditor {
 
   // ---- composite shapes (spirit.gd) -----------------------------------------------------------
 
-  /** do_stairs geometry: b clamped to at most ~48°. Returns the clamped end, or null if too short. */
+  /** do_stairs geometry: b clamped to at most 45° (Godot allows ~48°, but on the web navmesh a steeper or
+   *  narrower flight breaks into pieces somewhere along a long run and the pilgrims stop halfway up).
+   *  Returns the clamped end, or null if too short. */
   static stairsEnd(a: Vec3, b: Vec3): Vec3 | null {
     const flat = Math.hypot(b.x - a.x, b.z - a.z);
     if (flat < 1) return null;
-    return v3(b.x, clamp(b.y, a.y - flat * 1.1, a.y + flat * 1.1), b.z);
+    return v3(b.x, clamp(b.y, a.y - flat * STAIRS_SLOPE, a.y + flat * STAIRS_SLOPE), b.z);
   }
 
-  /** Stairs: 0.45 m steps, ~1.3 m wide; all treads first, then headroom cut through rock. */
+  /** Stairs: 0.45 m steps, ~2.3 m wide (two tread capsules side by side, so a flight standing free over a drop
+   *  stays one walkable strip after the navmesh's slope and edge filters), a short landing at the top; all
+   *  treads first, then headroom cut through rock. */
   stairs(a: Vec3, bIn: Vec3): boolean {
     const b = TerrainEditor.stairsEnd(a, bIn);
     if (!b) return false;
     const rise = b.y - a.y;
     const n = Math.max(2, Math.ceil(Math.abs(rise) / 0.45));
     const dx = (b.x - a.x) / n, dz = (b.z - a.z) / n;
+    const step = Math.hypot(dx, dz) || 1;
+    const ux = dx / step, uz = dz / step;
+    const sx = -uz * STAIRS_HALF, sz = ux * STAIRS_HALF;
     for (const pass of ['add', 'remove'] as const) {
-      for (let i = 0; i < n; i++) {
-        const top = a.y + (rise * (i + 1)) / n;
-        const cx = a.x + dx * (i + 0.5), cz = a.z + dz * (i + 0.5);
-        if (pass === 'add') {
-          const y = top - 1.1;
-          this.path([v3(cx - dx * 0.45, y, cz - dz * 0.45), v3(cx + dx * 0.45, y, cz + dz * 0.45)], [1.05, 1.05], 'add');
-        } else {
-          const y = top + 1.5;
-          this.path([v3(cx - dx * 0.4, y, cz - dz * 0.4), v3(cx + dx * 0.4, y, cz + dz * 0.4)], [1.2, 1.2], 'remove');
+      for (let i = 0; i <= n; i++) {
+        // i === n: the landing, level with the top step, 1 m on
+        const top = a.y + (rise * Math.min(i + 1, n)) / n;
+        const cx = i < n ? a.x + dx * (i + 0.5) : b.x + ux * 0.5, cz = i < n ? a.z + dz * (i + 0.5) : b.z + uz * 0.5;
+        const hx = i < n ? dx * 0.45 : ux * 0.5, hz = i < n ? dz * 0.45 : uz * 0.5;
+        for (const o of [-1, 1]) {
+          const ox = cx + sx * o, oz = cz + sz * o;
+          if (pass === 'add') {
+            const y = top - 1.1;
+            this.path([v3(ox - hx, y, oz - hz), v3(ox + hx, y, oz + hz)], [1.05, 1.05], 'add');
+          } else {
+            const y = top + 1.5;
+            this.path([v3(ox - hx * 0.9, y, oz - hz * 0.9), v3(ox + hx * 0.9, y, oz + hz * 0.9)], [1.2, 1.2], 'remove');
+          }
         }
       }
     }
