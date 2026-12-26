@@ -14,6 +14,20 @@ const lerpAngle = (a: number, b: number, t: number): number => {
 };
 
 const LOOK_AHEAD = [0.1, 0.25, 0.45, 0.7, 1];
+/** one step of a critically damped spring (x, velocity v) toward target with stiffness w, optionally with
+ *  capped acceleration; stable for any dt. Writes DAMP (no allocation). */
+const DAMP = { x: 0, v: 0 };
+function damp(x: number, v: number, target: number, w: number, dt: number, maxAccel = Infinity): typeof DAMP {
+  const k = w * dt, ex = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
+  const ch = x - target, tmp = (v + w * ch) * dt;
+  let nv = (v - w * tmp) * ex, nx = target + (ch + tmp) * ex;
+  const a = (nv - v) / Math.max(dt, 1e-4);
+  if (Math.abs(a) > maxAccel) { nv = v + Math.sign(a) * maxAccel * dt; nx = x + nv * dt; }
+  DAMP.x = nx; DAMP.v = nv;
+  return DAMP;
+}
+/** m/s²: the eased focus never accelerates harder than this (long glides ease in) */
+const FOCUS_MAX_ACCEL = 200;
 
 export class CameraRig {
   // targets
@@ -45,6 +59,20 @@ export class CameraRig {
   turn = 0;
 
   readonly pivot = new THREE.Vector3();
+  private readonly ahead = new THREE.Vector3();
+  /** low-passed velocity of the focus target (m/s), for the look-ahead probe */
+  private readonly focusVel = new THREE.Vector3();
+  private readonly focusPrev = new THREE.Vector3(NaN, 0, 0);
+  /** vertical speed of the eased focus (its height is a critically damped spring) */
+  private yVel = 0;
+  private readonly xzVel = new THREE.Vector3();
+  /** where the eased focus height is heading (ground ahead included) */
+  private yTarget = 0;
+  private armVel = 0;
+  private pitchWant = 0;
+  private pitchVel = 0;
+  private readonly offS = new THREE.Vector3();
+  private readonly offVel = new THREE.Vector3();
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
   private tmp3 = new THREE.Vector3();
@@ -69,6 +97,8 @@ export class CameraRig {
     this.pitchS = this.pitch;
     this.distS = this.distance;
     this.ready = true;
+    this.xzVel.set(0, 0, 0);
+    this.yVel = this.armVel = this.pitchVel = 0;
   }
 
   right(out = new THREE.Vector3()): THREE.Vector3 {
@@ -148,12 +178,43 @@ export class CameraRig {
     return out.set(cp * Math.sin(this.yawS), -Math.sin(pe), cp * Math.cos(this.yawS));
   }
 
-  /** free arm length along dir (the probe starts 1.2 m out: on a steep slope the pivot itself sits
+  /** free arm length along dir (probe radius 1 m, a little more than the 0.9 m the camera slides out to, so
+   *  the arm pulls in before the camera has to ride up a face; the probe starts 1.2 m out: on a steep slope the pivot itself sits
    *  within the probe radius, which used to collapse the arm onto the focus for a moment) */
-  private armFree(dir: THREE.Vector3): number {
-    const start = this.tmp4.copy(this.pivot).addScaledVector(dir, 1.2);
-    const end = this.tmp5.copy(this.pivot).addScaledVector(dir, this.distS);
-    return 1.2 + this.world.sweep(start, end, 0.6);
+  private armFree(dir: THREE.Vector3, from: THREE.Vector3 = this.pivot): number {
+    const start = this.tmp4.copy(from).addScaledVector(dir, 1.2);
+    const end = this.tmp5.copy(from).addScaledVector(dir, this.distS);
+    return 1.2 + this.world.sweep(start, end, 1.0);
+  }
+
+  /** free arm length now and where the view is heading (the pan target leads the eased focus, plus the
+   *  target's own motion for a fling): the arm and the tilt start reacting before a cliff arrives */
+  private armFreeAhead(dir: THREE.Vector3): number {
+    const now = this.armFree(dir);
+    const a = this.ahead;
+    a.set(this.focus.x - this.focusS.x + this.focusVel.x * 0.15, 0, this.focus.z - this.focusS.z + this.focusVel.z * 0.15);
+    const m = Math.hypot(a.x, a.z);
+    if (m > 8) a.multiplyScalar(8 / m);
+    // and at the height it is heading to (panning down off a cliff top drops the view toward the face behind)
+    a.y = THREE.MathUtils.clamp(this.yTarget - this.focusS.y, -8, 8);
+    if (m < 0.3 && Math.abs(a.y) < 0.3) return now;
+    a.add(this.pivot);
+    return Math.min(now, this.armFree(dir, a));
+  }
+
+  /** move p out of rock until it is `r` m from the surface (a few gradient steps; 4 sdf samples each) */
+  private pushOut(p: THREE.Vector3, r: number): void {
+    const w = this.world, e = 0.35;
+    for (let i = 0; i < 6; i++) {
+      const s = w.sdf(p.x, p.y, p.z);
+      if (s >= r) return;
+      let gx = w.sdf(p.x + e, p.y, p.z) - s, gy = w.sdf(p.x, p.y + e, p.z) - s, gz = w.sdf(p.x, p.y, p.z + e) - s;
+      const gl = Math.hypot(gx, gy, gz);
+      if (gl < 1e-6) { gx = 0; gy = 1; gz = 0; } else { gx /= gl; gy /= gl; gz /= gl; }
+      // the field is not a true distance on steep generated slopes: step a little past and re-check
+      const step = (r - s) * 1.05 + 0.02;
+      p.x += gx * step; p.y += gy * step; p.z += gz * step;
+    }
   }
 
   update(dt: number): void {
@@ -186,25 +247,59 @@ export class CameraRig {
     if (editable) for (let i = 0; i < 120 && this.world.sdf(this.focus.x, this.focus.y + 0.5, this.focus.z) < 0; i++) this.focus.y += 0.5;
 
     if (!this.ready) this.snap();
-    const kPos = 1 - Math.exp(-dt * (this.following ? 3.5 : 9.0));
+    if (Number.isFinite(this.focusPrev.x) && dt > 0) {
+      const kv = 1 - Math.exp(-dt * 10);
+      this.focusVel.x += ((this.focus.x - this.focusPrev.x) / dt - this.focusVel.x) * kv;
+      this.focusVel.z += ((this.focus.z - this.focusPrev.z) / dt - this.focusVel.z) * kv;
+      if (this.focusVel.lengthSq() > 900) this.focusVel.setLength(30);
+    }
+    this.focusPrev.copy(this.focus);
     const kRot = 1 - Math.exp(-dt * 12.0);
     const kZoom = 1 - Math.exp(-dt * 8.0);
     // height eases more slowly than x/z, so dragging over bumpy ground doesn't make the view bob;
     // it rises faster (still eased) when the smoothed focus is below the target
-    const yS = this.focusS.y;
-    this.focusS.lerp(this.focus, kPos);
-    const below = this.focus.y > yS;
-    const kY = 1 - Math.exp(-dt * (below ? 7.0 : this.following ? 3.0 : 4.0));
-    this.focusS.y = yS + (this.focus.y - yS) * kY;
-    if (this.focusS.y < this.focus.y - 4) this.focusS.y = this.focus.y - 4; // far behind (teleport): catch up
-    // a long glide (recentre, a jump, a fling) heads straight for the target: rise early over the ground
-    // between here and there, so the flight passes over ridges instead of popping up when it meets them
-    const gx = this.focus.x - this.focusS.x, gz = this.focus.z - this.focusS.z;
-    if (gx * gx + gz * gz > 9) {
+    {
+      // x/z: critically damped spring (stiff under a finger, soft when following): a recentre or a jump to
+      // a far place accelerates away smoothly instead of covering a third of the way in the first frame
+      const w = this.following ? 4.0 : 18.0, x = w * dt, ex = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+      const v = this.xzVel, nv = this.tmp5;
+      for (const k of ['x', 'z'] as const) {
+        const ch = this.focusS[k] - this.focus[k], tmp = (v[k] + w * ch) * dt;
+        nv[k] = (v[k] - w * tmp) * ex;
+      }
+      // ...with capped acceleration, so a long flight (recentre from far away) eases in instead of lurching
+      const ax = (nv.x - v.x) / Math.max(dt, 1e-4), az = (nv.z - v.z) / Math.max(dt, 1e-4), am = Math.hypot(ax, az);
+      if (am > FOCUS_MAX_ACCEL) {
+        v.x += ax * (FOCUS_MAX_ACCEL / am) * dt; v.z += az * (FOCUS_MAX_ACCEL / am) * dt;
+        this.focusS.x += v.x * dt; this.focusS.z += v.z * dt;
+      } else {
+        for (const k of ['x', 'z'] as const) {
+          const ch = this.focusS[k] - this.focus[k], tmp = (v[k] + w * ch) * dt;
+          this.focusS[k] = this.focus[k] + (ch + tmp) * ex;
+        }
+        v.x = nv.x; v.z = nv.z;
+      }
+    }
+    // height: a critically damped spring (no first-frame kick when the ground steps up a cliff), aimed at
+    // the highest ground between here and where the pan or glide is heading, so it rises before a ridge
+    // or cliff top arrives instead of popping up when the view meets it
+    let yT = this.focus.y;
+    const gx = this.focus.x - this.focusS.x + this.focusVel.x * 0.2, gz = this.focus.z - this.focusS.z + this.focusVel.z * 0.2;
+    const g2 = gx * gx + gz * gz;
+    if (g2 > 9) {
       let env = -Infinity;
       for (const t of LOOK_AHEAD) env = Math.max(env, this.world.groundHeight(this.focusS.x + gx * t, this.focusS.z + gz * t));
-      env += 1.0;
-      if (env > this.focusS.y) this.focusS.y += (env - this.focusS.y) * (1 - Math.exp(-dt * 6));
+      yT = Math.max(yT, env + 1.0);
+    }
+    if (g2 > 0.04 && this.hugGround) {
+      const from = Math.max(this.focus.y, this.focusS.y) + 6;
+      for (let t = 0.34; t < 1.01; t += 0.33) yT = Math.max(yT, this.world.surfaceY(this.focusS.x + gx * t, this.focusS.z + gz * t, from) + 0.5);
+    }
+    this.yTarget = yT;
+    if (Math.abs(this.focus.y - this.focusS.y) > 80) { this.focusS.y = yT; this.yVel = 0; } // teleport
+    else {
+      const d = damp(this.focusS.y, this.yVel, yT, yT > this.focusS.y ? 8 : this.following ? 3.5 : 4.5, dt, FOCUS_MAX_ACCEL);
+      this.focusS.y = d.x; this.yVel = d.v;
     }
     this.yawS = lerpAngle(this.yawS, this.yaw, kRot);
     this.pitchS += (this.pitch - this.pitchS) * kRot;
@@ -212,34 +307,62 @@ export class CameraRig {
 
     // the eased focus cuts corners (a recentre or a jump flies straight at the target): wherever that line
     // runs through the mountain, ride up over it instead, so the view never ends up inside rock
-    for (let i = 0; i < 160 && this.world.sdf(this.focusS.x, this.focusS.y + 1.5, this.focusS.z) < 0.6; i++) this.focusS.y += 0.5;
+    for (let i = 0; i < 160 && this.world.sdf(this.focusS.x, this.focusS.y + 1.5, this.focusS.z) < 0.6; i++) { this.focusS.y += 0.5; this.yVel = Math.max(0, this.yVel); }
     this.pivot.set(this.focusS.x, this.focusS.y + 1.5, this.focusS.z);
     // arm direction: (0, 0, 1) pitched around X, then yawed around Y (Godot pivot/tilt/arm)
     const dir = this.armDir(this.pitchAdj, this.tmp);
-    const len = this.armFree(dir);
+    const len = this.armFreeAhead(dir);
+    // how far the view can still tilt up (the arm pitch stops at minPitch)
+    const maxAdj = Math.max(0, Math.min(1.1, this.pitchS - this.minPitch));
+    let pullIn = 1;
     if (this.hugGround) {
-      // touch: a hill or ridge behind the group tilts the view up over it (eased) instead of pulling the
-      // arm in through it in one jump; it relaxes only once a slightly lower view is clear too
-      let want = this.pitchAdj;
-      if (len < this.distS - 0.3) want = Math.min(1.1, this.pitchAdj + 0.15);
-      else if (this.pitchAdj > 0 && this.armFree(this.armDir(Math.max(0, this.pitchAdj - 0.12), this.tmp3)) >= this.distS - 0.3) want = Math.max(0, this.pitchAdj - 0.1);
-      this.pitchAdj += (want - this.pitchAdj) * (1 - Math.exp(-dt * (want > this.pitchAdj ? 3 : 1.2)));
-    } else this.pitchAdj = 0;
-    // spring arm (probe radius 0.6): eased both ways, so slopes, ridges and tilting never make the view
-    // jump. It starts pulling in 1.5 m before the rock (touch: only once tilting up can't clear it).
-    // Hard clamp only if the camera itself would be in / touching rock.
-    const tilting = this.hugGround && this.pitchAdj < 1.05 && this.pitchS - this.pitchAdj > this.minPitch;
-    const armWant = len < this.distS && !tilting ? Math.max(0.3, len - 1.5) : this.distS;
+      // touch: a hill or cliff behind the group (or coming up along the pan) tilts the view up over it
+      // instead of pulling the arm in; it relaxes only once a slightly lower view is clear too (hysteresis)
+      // the wanted tilt ramps (rad/s) while blocked and eases back once a lower view is clear; the tilt
+      // itself follows it on a critically damped spring, so it never moves in steps
+      if (len < this.distS - 0.3) this.pitchWant = Math.min(maxAdj, Math.max(this.pitchWant, this.pitchAdj) + 2.5 * dt);
+      else if (this.pitchWant > 0 && this.armFreeAhead(this.armDir(Math.max(0, this.pitchAdj - 0.12), this.tmp3)) >= this.distS - 0.3) this.pitchWant = Math.max(0, this.pitchWant - 0.5 * dt);
+      this.pitchWant = Math.min(this.pitchWant, maxAdj);
+      const d = damp(this.pitchAdj, this.pitchVel, this.pitchWant, this.pitchWant > this.pitchAdj ? 6 : 2.5, dt);
+      this.pitchAdj = d.x; this.pitchVel = d.v;
+      // the arm starts pulling in over the last part of the tilt (blended, so the view turns a corner
+      // instead of rising and then dropping back)
+      pullIn = THREE.MathUtils.smoothstep(this.pitchAdj, maxAdj - 0.35, maxAdj - 0.02);
+    } else this.pitchAdj = this.pitchWant = this.pitchVel = 0;
+    // spring arm (probe radius 0.6, probed now and where the pan is heading): eased both ways, so slopes
+    // and ridges never make the view jump. It pulls in 1.5 m before the rock, on touch only once tilting
+    // up can't clear it; a camera that still grazes rock slides out over it (below).
+    const armWant = len < this.distS ? this.distS + (Math.max(0.3, len - 1.5) - this.distS) * pullIn : this.distS;
     if (this.armS < 0) this.armS = armWant;
-    else this.armS += (armWant - this.armS) * (1 - Math.exp(-dt * (armWant < this.armS ? 6.0 : 3.0)));
-    if (this.armS > this.distS) this.armS = this.distS;
-    for (let i = 0; i < 80 && this.armS > 0.3; i++) {
-      const c = this.tmp2.copy(this.pivot).addScaledVector(dir, this.armS);
-      if (this.world.sdf(c.x, c.y, c.z) > 0.45) break;
-      this.armS = Math.max(0.3, this.armS - 0.5);
+    else {
+      // critically damped (no first-frame kick when the probe suddenly sees rock)
+      const d = damp(this.armS, this.armVel, armWant, armWant < this.armS ? 7 : 3, dt);
+      this.armS = d.x; this.armVel = d.v;
     }
-    const arm = this.armS;
-    this.camera.position.copy(this.pivot).addScaledVector(dir, arm);
+    if (this.armS > this.distS) { this.armS = this.distS; this.armVel = Math.min(0, this.armVel); }
+    // never in rock: push the camera out along the SDF gradient, like a sphere sliding over the cliff.
+    // That moves continuously with the focus (the field is continuous), where shortening the arm in steps
+    // snapped it in metres in one frame whenever a fast pan swept the arm end into a cliff face.
+    const want = this.tmp3.copy(this.pivot).addScaledVector(dir, this.armS);
+    const cam = this.camera.position.copy(want);
+    if (this.world.sdf(cam.x, cam.y, cam.z) < 0.9) {
+      // deep in rock (rare: the probes see it coming): walk in along the arm in fine steps, then slide out
+      for (let i = 0; i < 200 && this.armS > 0.3 && this.world.sdf(cam.x, cam.y, cam.z) < -3; i++) {
+        this.armS = Math.max(0.3, this.armS - 0.25);
+        cam.copy(this.pivot).addScaledVector(dir, this.armS);
+        want.copy(cam);
+      }
+      this.pushOut(cam, 0.9);
+    }
+    // the slide offset eases (critically damped): grazing a bumpy face never makes the view wobble
+    const o = this.offS, ov = this.offVel;
+    for (const k of ['x', 'y', 'z'] as const) {
+      const d = damp(o[k], ov[k], cam[k] - want[k], 12, dt);
+      o[k] = d.x; ov[k] = d.v;
+    }
+    cam.copy(want).add(o);
+    // hard limit: whatever the easing, never closer than 0.3 m to rock
+    if (this.world.sdf(cam.x, cam.y, cam.z) < 0.3) this.pushOut(cam, 0.3);
     this.camera.lookAt(this.pivot);
     this.camera.updateMatrixWorld();
   }

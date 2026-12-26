@@ -141,11 +141,12 @@ const camStart = (h) => h.ev(() => {
   if (!window.__camOrig) window.__camOrig = rig.update.bind(rig);
   const f = window.__camOrig;
   window.__cam = [];
-  rig.update = (dt) => { f(dt); window.__cam.push([dt, cam.position.x, cam.position.y, cam.position.z, g.world.sdf(cam.position.x, cam.position.y, cam.position.z), rig.yawS, rig.pitchS, rig.distS, rig.focusS.x, rig.focusS.y, rig.focusS.z, rig.armS, g.world.isEditable(cam.position.x, cam.position.z) ? 1 : 0, g.world.isEditable(rig.focusS.x, rig.focusS.z) ? 1 : 0]); };
+  rig.update = (dt) => { const t0 = performance.now(); f(dt); const ms = performance.now() - t0; window.__cam.push([dt, cam.position.x, cam.position.y, cam.position.z, g.world.sdf(cam.position.x, cam.position.y, cam.position.z), rig.yawS, rig.pitchS, rig.distS, rig.focusS.x, rig.focusS.y, rig.focusS.z, rig.armS, g.world.isEditable(cam.position.x, cam.position.z) ? 1 : 0, g.world.isEditable(rig.focusS.x, rig.focusS.z) ? 1 : 0, rig.pitchAdj, ms]); };
 });
-const camStop = (h) => h.ev(() => {
+const camStop = (h) => h.ev((trace) => {
   const a = window.__cam; window.__cam = [];
-  let maxMove = 0, maxSpike = 0, minSdf = 99, rev = 0, prevV = null, maxSpeed = 0, worst = null, deep = null;
+  if (trace) window.__camTrace = a;
+  const revAt = []; let maxMove = 0, maxSpike = 0, minSdf = 99, rev = 0, prevV = null, maxSpeed = 0, worst = null, deep = null;
   for (let i = 1; i < a.length; i++) {
     const [dt, x, y, z, sdf] = a[i];
     // per-frame moves scaled to a 60 fps frame (SwiftShader runs at ~10-15 fps: raw frame moves look 5x jumpier)
@@ -159,12 +160,14 @@ const camStop = (h) => h.ev(() => {
       const d0 = Math.hypot(a[i - 1][1] - a[i - 2][1], a[i - 1][2] - a[i - 2][2], a[i - 1][3] - a[i - 2][3]) / 60 / Math.max(a[i - 1][0], 1 / 120);
       maxSpike = Math.max(maxSpike, Math.abs(d - d0));
       const v = [x - a[i - 1][1], y - a[i - 1][2], z - a[i - 1][3]];
-      if (prevV && Math.hypot(...v) > 0.05 && Math.hypot(...prevV) > 0.05 && v[0] * prevV[0] + v[1] * prevV[1] + v[2] * prevV[2] < -0.5 * Math.hypot(...v) * Math.hypot(...prevV)) rev++;
+      // a reversal = both moves visible at 60 fps (> 0.08 m per 60 fps frame, ~5 m/s): wobble, not a slow drift turning
+      if (prevV && Math.hypot(...v) * k60 > 0.08 && Math.hypot(...prevV) / 60 / Math.max(a[i - 1][0], 1 / 120) > 0.08 && v[0] * prevV[0] + v[1] * prevV[1] + v[2] * prevV[2] < -0.5 * Math.hypot(...v) * Math.hypot(...prevV)) { rev++; if (revAt.length < 14) revAt.push([i, ...[1, 2, 3, 8, 9, 10, 11, 14].map((k) => +(+a[i][k]).toFixed(2)), +Math.hypot(...v).toFixed(2), +Math.hypot(...prevV).toFixed(2)]); }
       prevV = v;
     } else prevV = [x - a[i - 1][1], y - a[i - 1][2], z - a[i - 1][3]];
   }
-  return { frames: a.length, maxMove60: +maxMove.toFixed(3), maxSpike60: +maxSpike.toFixed(3), minSdf: +minSdf.toFixed(2), reversals: rev, ...(minSdf < 0 || maxSpike > 0.5 ? { worst, deep } : {}) };
-});
+  const ms = a.map((r) => r[15]).sort((x, y) => x - y);
+  return { frames: a.length, rigMs: { avg: +(ms.reduce((x, y) => x + y, 0) / Math.max(1, ms.length)).toFixed(3), p95: +(ms[Math.floor(ms.length * 0.95)] ?? 0).toFixed(3), max: +(ms[ms.length - 1] ?? 0).toFixed(3) }, maxMove60: +maxMove.toFixed(3), maxSpike60: +maxSpike.toFixed(3), minSdf: +minSdf.toFixed(2), reversals: rev, ...(minSdf < 0 || maxSpike > 0.5 ? { worst, deep } : {}), ...(rev > 3 ? { revAt } : {}) };
+}, !!process.env.QA_TRACE);
 
 // =====================================================================================================
 // 1. boot, title, tutorial with real gestures, skip
@@ -362,7 +365,8 @@ async function camera() {
   await h.press('.phone .pbtn.recenter.show');
   await sleep(5000);
   const feel4 = await camStop(h);
-  check('recentre from far away: the camera rides over the terrain, never through it', feel4.minSdf > 0 && (await rig()).following, feel4);
+  if (process.env.QA_TRACE) writeFileSync(process.env.QA_TRACE + 'recentre.json', JSON.stringify(await h.ev(() => window.__camTrace)));
+  check('recentre from far away: the camera rides over the terrain, never through it, no jumps', feel4.minSdf > 0 && feel4.maxSpike60 < 0.6 && (await rig()).following, feel4);
   check('no console errors', !h.errors.length, h.errors.slice(0, 3));
   await h.close();
 }
@@ -395,6 +399,7 @@ async function steepDrag(h, W, H, label = '') {
   for (let k = 0; k < 3; k++) { await h.drag(Array.from({ length: 30 }, (_, i) => [W / 2, 330 - i * 7]), 16); await sleep(200); }
   await sleep(1200);
   const feel3 = await camStop(h);
+  if (process.env.QA_TRACE) writeFileSync(process.env.QA_TRACE + label.replace(/\W+/g, "_") + ".json", JSON.stringify(await h.ev(() => window.__camTrace)));
   await h.shot('camera_steep');
   check('dragging over the steepest edge nearby' + label + ': smooth, never in rock', feel3.maxSpike60 < 0.5 && feel3.minSdf > 0 && feel3.reversals <= 3, { steep, ...feel3 });
   return feel3;
