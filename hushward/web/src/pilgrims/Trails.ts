@@ -83,6 +83,10 @@ export class Trails {
     if (!this.dirty || this.uploadT > 0 || this.y1 < this.y0) return;
     this.uploadT = 0.5;
     this.dirty = false;
+    // only the changed rows (a full 512² upload was 6-15 ms on the throttled phone profile); a shifted map
+    // (or a wide stroke of rows) goes up whole. three's update ranges count 4 components per texel whatever
+    // the format, so a row of this one-byte texture is (y·SIZE·4, SIZE·4).
+    if (this.y1 - this.y0 < 48) for (let y = this.y0; y <= this.y1; y++) this.tex.addUpdateRange(y * SIZE * 4, SIZE * 4);
     this.tex.needsUpdate = true;
     this.y0 = SIZE;
     this.y1 = -1;

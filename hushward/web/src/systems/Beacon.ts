@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GodotRandom } from '../core/GodotRandom';
 import { Emitter, type Fx } from './Fx';
-import { lathe, mergeTransformed, rockGeometry, rockMaterial, softTexture } from './props';
+import { lathe, mergeSteps, rockGeometry, rockMaterial, softTexture } from './props';
 
 export enum BeaconKind { CAIRN, DEEP_BELL, GATHERING, CROWN }
 export const KIND_NAMES = ['Cairn', 'Deep Bell', 'Gathering Fire', 'The Crown'];
@@ -63,6 +63,7 @@ export class Beacon {
   /** height of the fire above the beacon's base (local; known once built) */
   fireY = 4.5;
   built = false;
+  private building = false;
   private glow = 0;
   private lightEnergy = 0;
   private beamMat!: THREE.ShaderMaterial;
@@ -93,10 +94,16 @@ export class Beacon {
     this.object.name = `beacon-${index}`;
   }
 
-  /** Build the meshes (~1-2 ms; Run does it on a later frame, so placing a beacon never hitches). */
+  /** Build the meshes now (the warm-up group). */
   build(): void {
-    if (this.built) return;
-    this.built = true;
+    for (const _ of this.buildSteps());
+  }
+
+  /** Build the meshes in small steps (Run runs them as frame-spread jobs, so placing a beacon never
+   *  hitches): one step per merged rock, then the brazier, coals, halo and beam. */
+  *buildSteps(): Generator<void, void> {
+    if (this.built || this.building) return;
+    this.building = true;
     const { index, kind } = this;
     const kc = this.kindColor;
     const phone = this.phone;
@@ -132,7 +139,8 @@ export class Beacon {
       e.set(0, rng.randf() * Math.PI * 2, 0);
       rocks.push(place(variant, new THREE.Vector3(Math.cos(a) * d, r * 0.25, Math.sin(a) * d), e, new THREE.Vector3(r, r * flat, r)));
     }
-    const rockMesh = new THREE.Mesh(mergeTransformed(rocks), rockMaterial(phone));
+    const rockMesh = new THREE.Mesh(yield* mergeSteps(rocks), rockMaterial(phone));
+    yield;
     rockMesh.castShadow = rockMesh.receiveShadow = !phone;
     this.object.add(rockMesh);
 
@@ -150,7 +158,7 @@ export class Beacon {
     bowlGeo ??= lathe([[0.0, -0.02], [0.16, -0.01], [0.32, 0.06], [0.46, 0.2], [0.56, 0.34], [0.6, 0.38], [0.57, 0.4], [0.5, 0.33], [0.38, 0.2], [0.18, 0.12], [0.0, 0.1]], phone ? 20 : 32);
     const bowlY = top + legH - 0.04;
     iron.push({ geo: bowlGeo, m: new THREE.Matrix4().makeTranslation(0, bowlY, 0) });
-    const ironMesh = new THREE.Mesh(mergeTransformed(iron), ironMaterial());
+    const ironMesh = new THREE.Mesh(yield* mergeSteps(iron), ironMaterial());
     this.object.add(ironMesh);
 
     // a bed of dark coals in the bowl (glows when lit)
@@ -162,7 +170,7 @@ export class Beacon {
       coals.push(place(i, new THREE.Vector3(Math.cos(a) * d, bowlY + 0.17, Math.sin(a) * d), e.set(0, 0, 0), new THREE.Vector3(s, s * 0.7, s)));
     }
     this.coal = coalMaterial(kc);
-    this.object.add(new THREE.Mesh(mergeTransformed(coals), this.coal));
+    this.object.add(new THREE.Mesh(yield* mergeSteps(coals), this.coal));
     y = bowlY + 0.25;
     this.fireY = y;
 
@@ -184,7 +192,8 @@ export class Beacon {
     this.beam.frustumCulled = false;
     this.beam.renderOrder = 5;
     this.object.add(this.beam);
-
+    this.built = true;
+    if (this.lit) this.halo.visible = true;
   }
 
   get isLit(): boolean {
@@ -234,7 +243,12 @@ export class Beacon {
 
   dispose(): void {
     this.object.removeFromParent();
-    if (!this.built) return;
+    if (!this.built) {
+      this.object.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.geometry !== beamGeo) o.geometry.dispose();
+      });
+      return;
+    }
     this.object.traverse((o) => {
       if (o instanceof THREE.Mesh && o.geometry !== beamGeo) o.geometry.dispose();
     });

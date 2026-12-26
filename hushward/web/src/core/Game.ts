@@ -5,6 +5,7 @@
 //
 // Gameplay ports plug in as Systems (see ARCHITECTURE.md): game.addSystem(new Pilgrims(game)).
 import * as THREE from 'three';
+import { loadTexture } from '../render/textures';
 import { EventBus } from './EventBus';
 import { Profiler } from './Profiler';
 import { detectQuality, isTouchDevice, type Quality } from './Quality';
@@ -106,10 +107,12 @@ export class Game {
   async init(): Promise<void> {
     // rock detail texture made with Material Maker (assets/textures/mm_rock_albedo.png)
     try {
-      const t = await new THREE.TextureLoader().loadAsync('assets/textures/mm_rock_albedo.png');
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = this.quality.level === 'phone' ? 2 : 8;
+      const { ready } = loadTexture('assets/textures/mm_rock_albedo.png', (t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = this.quality.level === 'phone' ? 2 : 8;
+      });
+      const t = await ready;
       this.renderer.mountainUniforms.rockTex.value = t;
       this.renderer.mountain.defines!.HAS_ROCK_TEX = '';
       this.renderer.mountain.needsUpdate = true;

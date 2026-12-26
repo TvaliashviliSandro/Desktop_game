@@ -5,6 +5,7 @@ import type { Quality } from '../core/Quality';
 import { patchFogChunks } from './Fog';
 import { createMountainMaterial, type MountainUniforms } from './MountainMaterial';
 import { Sky } from './Sky';
+import { uploadTextures } from './textures';
 import { HushSurface } from './HushSurface';
 
 /** Direction the moonlight comes FROM: Godot sun rotation (-32°, 150°, 0). */
@@ -125,5 +126,10 @@ export class Renderer {
     // without KHR_parallel_shader_compile three's compileAsync compiles synchronously anyway (and warns)
     if (this.renderer.extensions.has('KHR_parallel_shader_compile')) await this.renderer.compileAsync(this.scene, this.camera);
     else this.renderer.compile(this.scene, this.camera);
+    // three checks a program's link status (and reads its logs) the first time it draws with it, and that
+    // query waits for the driver to finish linking: 10-15 ms on the throttled phone profile the first time
+    // a boulder or a beacon drew mid-game. Ask now, behind the loading screen.
+    for (const p of this.renderer.info.programs ?? []) (p as unknown as { getUniforms(): unknown }).getUniforms();
+    await uploadTextures(this.renderer);
   }
 }

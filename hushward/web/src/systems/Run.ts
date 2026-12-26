@@ -43,6 +43,18 @@ export interface RunSave {
 const arr = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
 const vec = (a: number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
 
+interface PendingBeacon {
+  from: THREE.Vector3; cands: { p: THREE.Vector3; score: number }[]; best: THREE.Vector3; t0: number; then: () => void;
+  job?: Generator<void, THREE.Vector3 | null>; waited?: number; chooseMs?: number; worstStepMs?: number;
+}
+interface BeaconNav {
+  path(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3[], reach: number): { reachable: boolean }; coverComplete(): boolean;
+  reachableInBox?(a: THREE.Vector3, b: THREE.Vector3, pts: THREE.Vector3[], reach: number): boolean;
+  reachableSpots?(from: THREE.Vector3): THREE.Vector3[];
+}
+/** wall-clock ms per fixed step for choosing a beacon site */
+const CHOOSE_BUDGET_MS = 2;
+
 export class Run implements System {
   // ---- game.state (CONTRACT.md B)
   started = false;
@@ -203,7 +215,7 @@ export class Run implements System {
   // ------------------------------------------------------------------------------------- beacons
 
   /** candidates drawn, waiting for the navmesh to cover them (see placeNextBeacon) */
-  private pendingBeacon: { from: THREE.Vector3; cands: { p: THREE.Vector3; score: number }[]; best: THREE.Vector3; t0: number; then: () => void } | null = null;
+  private pendingBeacon: PendingBeacon | null = null;
 
   /**
    * main.gd _place_next_beacon. The rng calls are Godot's (the direction, then all 14 candidates are drawn
@@ -247,47 +259,57 @@ export class Run implements System {
     then();
   }
 
-  /** a pending beacon: choose once its candidates are on the navmesh (called every fixed step) */
+  /** a pending beacon: choose once its candidates are on the navmesh (called every fixed step). The choice
+   *  (up to ~26 Detour path searches + a scan of every reachable polygon) is a generator run ≤ CHOOSE_BUDGET_MS
+   *  per step: done in one go it was the 50-120 ms frame when the first cairn was placed. */
   private pollBeacon(): void {
     const pb = this.pendingBeacon;
     if (!pb) return;
-    const nav = navOf(this.game) as {
-      path(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3[], reach: number): { reachable: boolean }; coverComplete(): boolean;
-      reachableInBox?(a: THREE.Vector3, b: THREE.Vector3, pts: THREE.Vector3[], reach: number): boolean;
-      reachableSpots?(from: THREE.Vector3): THREE.Vector3[];
-    };
-    const waited = performance.now() - pb.t0;
-    if (!nav.coverComplete() && waited < 12000) return;
-    const from = groupOf(this.game).length ? this.centroid().clone() : this.spawn.clone();
-    const out: THREE.Vector3[] = [];
-    let pick: THREE.Vector3 | null = null;
-    // the box the navmesh will have once this beacon is the goal: the pilgrims, their guide lanterns, the beacon
-    const ps0 = pilgrimsOf(this.game) as unknown as { alive?(): { position: THREE.Vector3 }[] } | undefined;
-    const pts = [...(ps0?.alive?.() ?? []).map((p) => p.position), ...((guidesOf(this.game) as { lanterns?: THREE.Vector3[] } | undefined)?.lanterns ?? [])];
-    for (const c of [...pb.cands].sort((a, b) => a.score - b.score)) {
-      if (nav.reachableInBox ? nav.reachableInBox(from, c.p, pts, 2.5) : nav.path(from, c.p, out, 2.5).reachable) {
-        pick = c.p;
-        break;
-      }
+    if (!pb.job) {
+      const nav = navOf(this.game) as unknown as BeaconNav;
+      const waited = performance.now() - pb.t0;
+      if (!nav.coverComplete() && waited < 12000) return;
+      pb.waited = waited;
+      pb.job = this.chooseBeacon(pb, nav);
     }
-    if (!pick && nav.reachableInBox && nav.reachableSpots) pick = this.reachableSite(pb, from, pts, nav as Required<typeof nav>);
+    const t0 = performance.now();
+    let r = pb.job.next();
+    while (!r.done && performance.now() - t0 < CHOOSE_BUDGET_MS) r = pb.job.next();
+    const stepMs = performance.now() - t0;
+    pb.chooseMs = (pb.chooseMs ?? 0) + stepMs;
+    pb.worstStepMs = Math.max(pb.worstStepMs ?? 0, stepMs);
+    if (!r.done) return;
+    const pick = r.value;
     const ps = pilgrimsOf(this.game) as unknown as { extraCover?: THREE.Vector3[] } | undefined;
     if (ps?.extraCover) ps.extraCover.length = 0;
     this.pendingBeacon = null;
-    console.info(`BEACON ${this.list.length}: ${pick ? 'reachable site' : 'no reachable candidate, old choice'} after ${(waited / 1000).toFixed(1)} s (${(performance.now() - pb.t0 - waited).toFixed(1)} ms to choose)`);
+    const waited = pb.waited ?? 0;
+    console.info(`BEACON ${this.list.length}: ${pick ? 'reachable site' : 'no reachable candidate, old choice'} after ${(waited / 1000).toFixed(1)} s (${(pb.chooseMs ?? 0).toFixed(1)} ms to choose over ${(performance.now() - pb.t0 - waited).toFixed(0)} ms, worst step ${(pb.worstStepMs ?? 0).toFixed(1)} ms)`);
     this.finishBeacon(pb.from, (pick ?? pb.best).clone());
     pb.then();
+  }
+
+  /** yields after every path search (the caller stops when its time is up) */
+  private *chooseBeacon(pb: PendingBeacon, nav: BeaconNav): Generator<void, THREE.Vector3 | null> {
+    const from = groupOf(this.game).length ? this.centroid().clone() : this.spawn.clone();
+    const out: THREE.Vector3[] = [];
+    // the box the navmesh will have once this beacon is the goal: the pilgrims, their guide lanterns, the beacon
+    const ps0 = pilgrimsOf(this.game) as unknown as { alive?(): { position: THREE.Vector3 }[] } | undefined;
+    const pts = [...(ps0?.alive?.() ?? []).map((p) => p.position.clone()), ...((guidesOf(this.game) as { lanterns?: THREE.Vector3[] } | undefined)?.lanterns ?? []).map((l) => l.clone())];
+    for (const c of [...pb.cands].sort((a, b) => a.score - b.score)) {
+      const ok = nav.reachableInBox ? nav.reachableInBox(from, c.p, pts, 2.5) : nav.path(from, c.p, out, 2.5).reachable;
+      if (ok) return c.p;
+      yield;
+    }
+    if (nav.reachableInBox && nav.reachableSpots) return yield* this.reachableSite(pb, from, pts, nav as Required<BeaconNav>);
+    return null;
   }
 
   /** None of Godot's 14 candidates can be walked to (the PC version then leaves the group under a step
    *  until the player builds a way): pick the best-scoring walkable spot in the same area instead, scored
    *  like the candidates (first cairn: about 8 m above the camp on level ground; later: as high as possible).
    *  No rng draws, so every later choice stays Godot's. */
-  private reachableSite(
-    pb: { from: THREE.Vector3; cands: { p: THREE.Vector3; score: number }[] },
-    from: THREE.Vector3, pts: THREE.Vector3[],
-    nav: { reachableInBox(a: THREE.Vector3, b: THREE.Vector3, pts: THREE.Vector3[], reach: number): boolean; reachableSpots(from: THREE.Vector3): THREE.Vector3[] },
-  ): THREE.Vector3 | null {
+  private *reachableSite(pb: PendingBeacon, from: THREE.Vector3, pts: THREE.Vector3[], nav: Required<BeaconNav>): Generator<void, THREE.Vector3 | null> {
     const w = this.game.world, idx = this.list.length;
     let gx = 0, gz = 0;
     for (const c of pb.cands) { gx += c.p.x; gz += c.p.z; }
@@ -295,7 +317,11 @@ export class Run implements System {
     const spacing = Math.hypot(gx - pb.from.x, gz - pb.from.z);
     const wantY = idx === 0 ? pb.from.y + 8 : Infinity;
     const spots: { p: THREE.Vector3; score: number }[] = [];
-    for (const s of nav.reachableSpots(from)) {
+    const all = nav.reachableSpots(from);
+    yield;
+    for (let i = 0; i < all.length; i++) {
+      const s = all[i];
+      if ((i & 7) === 7) yield;
       const dg = Math.hypot(s.x - gx, s.z - gz), df = Math.hypot(s.x - pb.from.x, s.z - pb.from.z);
       // the first cairn may come closer (a camp in a hollow still gets a walkable first goal)
       if (dg > (idx === 0 ? 60 : 34) || df < (idx === 0 ? Math.min(25, spacing * 0.55) : spacing * 0.55) || s.y < this.game.hushLevel + 6) continue;
@@ -305,7 +331,10 @@ export class Run implements System {
       spots.push({ p: new THREE.Vector3(s.x, y, s.z), score: (wantY === Infinity ? -y : Math.abs(y - wantY)) + flat * 3 + dg * 0.05 });
     }
     spots.sort((a, b) => a.score - b.score);
-    for (const s of spots.slice(0, 12)) if (nav.reachableInBox(from, s.p, pts, 2.5)) return s.p;
+    for (const s of spots.slice(0, 12)) {
+      yield;
+      if (nav.reachableInBox(from, s.p, pts, 2.5)) return s.p;
+    }
     return null;
   }
 
@@ -327,7 +356,12 @@ export class Run implements System {
     else if (index % 3 === 2) kind = Math.floor(index / 3) % 2 === 0 ? BeaconKind.DEEP_BELL : BeaconKind.GATHERING;
     const b = new Beacon(index, kind, pos.clone(), this.sys.fx, this.game.quality.level === 'phone');
     this.game.renderer.scene.add(b.object);
-    this.clock.queue(() => b.build()); // meshes on a later frame
+    // meshes on later frames, a step at a time (a job re-queues itself until the beacon is built)
+    const steps = b.buildSteps();
+    const step = (): void => {
+      if (!steps.next().done && this.list.includes(b)) this.clock.queue(step);
+    };
+    this.clock.queue(step);
     this.list.push(b);
     return b;
   }

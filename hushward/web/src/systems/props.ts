@@ -3,6 +3,7 @@
 // gets lanterns, fog and shadows), and canvas textures for the crack / scorch "decals".
 // Everything here is built once, during loading (see Systems.warm), and cached.
 import * as THREE from 'three';
+import { loadTexture } from '../render/textures';
 import FastNoiseLite from 'fastnoise-lite';
 import { GodotRandom } from '../core/GodotRandom';
 import type { World } from '../world/World';
@@ -110,8 +111,10 @@ function buildRock(seed: number): THREE.BufferGeometry {
 }
 
 /** Merge transformed copies of indexed geometries (position, normal, optional color) straight into one
- *  set of arrays: no per-part clones (cheaper than BufferGeometryUtils on a phone). */
-export function mergeTransformed(parts: { geo: THREE.BufferGeometry; m: THREE.Matrix4 }[]): THREE.BufferGeometry {
+ *  set of arrays: no per-part clones (cheaper than BufferGeometryUtils on a phone). A generator that yields
+ *  after each part: a cairn is ~16 rocks of 642 vertices, one frame-spread job step per rock (the whole merge
+ *  in one go was a 15 ms job on the throttled phone profile, its code cold by then). */
+export function* mergeSteps(parts: { geo: THREE.BufferGeometry; m: THREE.Matrix4 }[]): Generator<void, THREE.BufferGeometry> {
   let nv = 0, ni = 0;
   const withColor = parts.every((p) => !!p.geo.getAttribute('color'));
   for (const p of parts) { nv += p.geo.getAttribute('position').count; ni += p.geo.getIndex()!.count; }
@@ -134,7 +137,7 @@ export function mergeTransformed(parts: { geo: THREE.BufferGeometry; m: THREE.Ma
       pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
       const a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2];
       const nx = n[0] * a + n[3] * b + n[6] * c, ny = n[1] * a + n[4] * b + n[7] * c, nz = n[2] * a + n[5] * b + n[8] * c;
-      const l = Math.hypot(nx, ny, nz) || 1;
+      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; // not Math.hypot: 3x slower per vertex in V8
       nrm[o] = nx / l; nrm[o + 1] = ny / l; nrm[o + 2] = nz / l;
       if (C && col) { col[o] = C[i * 3]; col[o + 1] = C[i * 3 + 1]; col[o + 2] = C[i * 3 + 2]; }
     }
@@ -142,6 +145,7 @@ export function mergeTransformed(parts: { geo: THREE.BufferGeometry; m: THREE.Ma
     for (let i = 0; i < I.length; i++) idx[io + i] = I[i] + vo;
     vo += cnt;
     io += I.length;
+    yield;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -158,9 +162,10 @@ let rockMat: THREE.MeshStandardMaterial | null = null;
  *  darker in dips, moss and frost on upward faces. */
 export function rockMaterial(phone: boolean): THREE.MeshStandardMaterial {
   if (rockMat) return rockMat;
-  const tex = new THREE.TextureLoader().load('assets/textures/mm_rock_albedo.png');
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.NoColorSpace; // sampled as raw values on purpose
+  const { tex } = loadTexture('assets/textures/mm_rock_albedo.png', (t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.NoColorSpace; // sampled as raw values on purpose
+  });
   const u = {
     rAlbedo: { value: tex },
     rTint: { value: srgb(0.46, 0.48, 0.53) },
