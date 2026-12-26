@@ -450,3 +450,11 @@ Never push to `master`. Plugin binaries (addons/*/bin) are not committed; rebuil
   - Camera can snap in about 2 m when dragged fast along sheer cliffs.
   - One 71 ms frame around a beacon (with the walk view on).
   - Safe areas and sound still need a real phone.
+
+### 2026-12-26 09:20 Tbilisi: work resumed after the pause
+- Three improvement agents relaunched (phone play, smoothness/animation, looks/camera).
+- Journey bot on new seeds 424242 and 9001:
+  - 9001: one pilgrim stuck alone for 2+ min.
+  - 424242: 2 of 6 lost, 83 s stuck.
+  - Worst frames 80-97 ms.
+- Findings passed to the play and perf agents.
