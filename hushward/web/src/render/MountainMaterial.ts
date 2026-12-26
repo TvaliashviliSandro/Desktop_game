@@ -98,8 +98,11 @@ float hw_grain = 0.0;
   float flat0 = smoothstep(0.45, 0.97, n0.y);
   float rel_h = vWPos.y + vWPos.z * snowRise;
   float drift = hw_fbm(vWPos * 0.35 + vec3(0.0, 0.0, vWPos.x * 0.05));
-  float snow_amt = flat0 * smoothstep(snowLine - 14.0, snowLine + 10.0, rel_h + hw_fbm(vWPos * 0.12) * 16.0);
-  snow_amt *= smoothstep(0.25, 0.7, drift + flat0 * 0.35);
+  // snow settles on the flatter ground with a crisp edge (bright ledges against dark steep rock: the
+  // landform reads at a glance on a small screen, where soft-edged patches looked like smudges)
+  float flatS = smoothstep(0.6, 0.84, n0.y);
+  float snow_amt = flatS * smoothstep(snowLine - 14.0, snowLine + 10.0, rel_h + hw_fbm(vWPos * 0.12) * 16.0);
+  snow_amt *= smoothstep(0.36, 0.54, drift + flat0 * 0.35);
   snow_amt = clamp(snow_amt * snowScale, 0.0, 1.0);
   hw_snow = snow_amt;
   float h0 = hw_relief(vWPos);
