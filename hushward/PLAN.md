@@ -458,3 +458,4 @@ Never push to `master`. Plugin binaries (addons/*/bin) are not committed; rebuil
   - 424242: 2 of 6 lost, 83 s stuck.
   - Worst frames 80-97 ms.
 - Findings passed to the play and perf agents.
+- 2026-12-26 play (phone feel): long Stairs no longer break halfway (wider, max 45 deg, landing; 9182 beacon 2 lit with one flight); stragglers scramble back over 2-4 m ledges (9001: 6/6 at beacon 3 vs 5 left 144 m behind); stuck tip says which tool, where, how; preview shows where a too-steep flight ends; stairs shore up cracked ledges.
