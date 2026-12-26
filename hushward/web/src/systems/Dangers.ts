@@ -211,7 +211,8 @@ export class Dangers implements System {
     for (const l of [...this.ledges]) {
       if (l.shrink >= 0) continue;
       let weight = 0; // how many pilgrims are standing on it
-      for (const p of ps) if (Math.hypot(p.position.x - l.pos.x, p.position.z - l.pos.z) < 2.6) weight++;
+      // on it, not on a bridge or stairs passing over it
+      for (const p of ps) if (Math.hypot(p.position.x - l.pos.x, p.position.z - l.pos.z) < 2.6 && Math.abs(p.position.y - l.pos.y) < 2.5) weight++;
       if (weight > 0) {
         l.t += dt * weight;
         if (l.t > 2 && !l.warned) {
@@ -245,15 +246,24 @@ export class Dangers implements System {
     l.mesh.geometry.dispose();
   }
 
+  /** The player built stairs or a bridge over a weak spot (one tread's edit box): it's shored up too, or the
+   *  collapse would take the new steps with it, out of sight under them. */
+  onBuilt(b: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }): void {
+    for (const l of this.ledges)
+      if (l.shrink < 0 && l.pos.x > b.x0 - 1 && l.pos.x < b.x1 + 1 && l.pos.z > b.z0 - 1 && l.pos.z < b.z1 + 1 && l.pos.y > b.y0 - 2 && l.pos.y < b.y1 + 2)
+        this.shoreUp(l);
+  }
+
   /** The player raised ground near a weak spot: it's shored up and safe. */
   onRaise(center: THREE.Vector3, radius: number): void {
-    for (const l of [...this.ledges]) {
-      if (l.shrink >= 0 || l.pos.distanceTo(center) >= radius + 2) continue;
-      l.shrink = 0;
-      l.dust.on = false;
-      this.run.msg('Ledge shored up.', 2);
-      this.run.clock.tween(0.6, (k) => l.mesh.scale.setScalar(Math.max(0.01, 1 - k)), undefined, () => this.removeLedge(l));
-    }
+    for (const l of this.ledges) if (l.shrink < 0 && l.pos.distanceTo(center) < radius + 2) this.shoreUp(l);
+  }
+
+  private shoreUp(l: Ledge): void {
+    l.shrink = 0;
+    l.dust.on = false;
+    this.run.msg('Ledge shored up.', 2);
+    this.run.clock.tween(0.6, (k) => l.mesh.scale.setScalar(Math.max(0.01, 1 - k)), undefined, () => this.removeLedge(l));
   }
 
   // ------------------------------------------------------------------------------- gusts
